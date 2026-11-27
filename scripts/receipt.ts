@@ -100,7 +100,7 @@ async function link(nonce: string) {
   const transport = await StargateClient.connect(RPC);
   try {
     const res = await signer.bankSend(transport, acc.cosmos, [{ denom: "uqor", amount: "1" }], {
-      chainId: n.chainId, accountNumber, sequence, memo: nonce, fee: { amount: [{ denom: "uqor", amount: "5000" }], gas: "400000" } });
+      chainId: n.chainId, accountNumber, sequence, memo: nonce, fee: { amount: [{ denom: "uqor", amount: "100000" }], gas: "400000" } });
     console.log(JSON.stringify({ from: acc.cosmos, memo: nonce, tx: res.transactionHash, code: res.code, hybrid: true }));
     if (res.code !== 0) process.exit(1);
   } finally { transport.disconnect(); }
