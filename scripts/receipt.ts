@@ -5,6 +5,7 @@
  *                                            and record it on chain (the contract verifies the signature with precompile 0x0a01)
  *   npm run receipt -- verify <file>         every receipt for this file: re-verify each ML-DSA-87 signature locally from the
  *                                            Stamped event (public key + signature), and ask the chain whether the key is still current
+ *   npm run receipt -- deploy                deploy ReceiptBook from the QORE_MNEMONIC account (run `forge build` first)
  *   npm run receipt -- link <nonce>          one hybrid-signed (secp256k1 + ML-DSA-87) native self-send carrying <nonce> as memo
  *
  * Account: QORE_MNEMONIC (m/44'/60'/0'/0/0; its ML-DSA-87 key is derived from it). Contract: RECEIPT_BOOK. Network: QORE_NETWORK.
@@ -79,6 +80,16 @@ async function verify(file: string) {
   if (!out.length || out.some((x: any) => !x.mlDsa87Valid || !x.keyHashMatches)) process.exit(1);
 }
 
+async function deploy() {
+  const acc = await account(), { pub, chain } = await clients();
+  const art = JSON.parse(readFileSync(new URL("../out/ReceiptBook.sol/ReceiptBook.json", import.meta.url), "utf8"));
+  const w = createWalletClient({ account: privateKeyToAccount(acc.privateKey as Hex), chain, transport: http(EVM_RPC) });
+  const hash = await w.deployContract({ abi: art.abi, bytecode: art.bytecode.object as Hex });
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  if (rc.status !== "success" || !rc.contractAddress) throw new Error("deploy failed: " + hash);
+  console.log(JSON.stringify({ receiptBook: rc.contractAddress, deployTx: hash, block: rc.blockNumber.toString(), deployer: acc.evm }));
+}
+
 async function link(nonce: string) {
   if (!/^[\w:.-]{4,80}$/.test(nonce)) throw new Error("bad nonce");
   const acc = await account();
@@ -99,4 +110,5 @@ const [cmd, arg] = process.argv.slice(2);
 if (cmd === "stamp" && arg) await stamp(arg);
 else if (cmd === "verify" && arg) await verify(arg);
 else if (cmd === "link" && arg) await link(arg);
-else { console.error("usage: receipt.ts stamp <file> | verify <file> | link <nonce>"); process.exit(2); }
+else if (cmd === "deploy") await deploy();
+else { console.error("usage: receipt.ts stamp <file> | verify <file> | deploy | link <nonce>"); process.exit(2); }
