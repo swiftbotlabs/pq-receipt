@@ -39,7 +39,17 @@ npm run receipt -- verify README.md
 
 ## On testnet
 <!-- ONCHAIN:BEGIN -->
-Filled in after the first deploy: the ReceiptBook address, the hybrid-signed window tx, the deploy tx and the first receipt.
+QoreChain testnet (`qorechain-diana`, EVM chain 9800), 27 Nov 2026. Account `qor1g2xyx7ux2szf5n0ffafzc5jc303gprvd994pqk` = `0x428c437b8654049a4dE94f522c52588bE2808d8d`.
+| Step | Transaction |
+| --- | --- |
+| ML-DSA-87 key registered (`MsgRegisterPQCKeyV2`) | `446346375276B00EFABC7C371B21FD6A5307970B94756D20A1F320FA46D79A6C` |
+| Hybrid-signed (secp256k1 + ML-DSA-87) native tx, the QoreX link | `90BEABCE6654252125E814E884DAFEF5BE608EE42870F28648F28BBC41C0EBB1` |
+| EVM window opened (hybrid-signed) | `669536F7B40381930C88BB1A2669DA684E912A6B834CD2257D3D8629855B42E9` |
+| ReceiptBook deployed at `0xfb2e45e72502591ebda2abe66adc63a051d5a2f3` (block 10853951) | `0x4cb3231037ecf2800b236a05f81547da0859af92ea37a1ae27ad4f1fcb930164` |
+| Receipt 0: this README, docHash `0xf857ec17…c2b746`, 4,627-byte ML-DSA-87 signature verified on chain | `0x218d8d5bf46041847060d138446b4b1756fbc59f1c98a9fc17b06c3d0f050371` |
+
+`receipt verify README.md` on that version of the file: `mlDsa87Valid: true`, `keyHashMatches: true`, `keyStillCurrent: true`.
+(The README has changed since, so verifying today's file finds no receipt: that is the point.)
 <!-- ONCHAIN:END -->
 
 ## Limits
