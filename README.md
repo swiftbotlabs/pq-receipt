@@ -30,9 +30,9 @@ npm install
 forge test                                   # 13 tests; the precompiles are stood in by mocks (see test/ReceiptBook.t.sol)
 npm run live-check                           # read-only: a real ML-DSA-87 signature over the receipt message verifies on the
                                              # LIVE testnet precompile 0x0a01, and fails when one byte changes
-cp .env.example .env                         # QORE_MNEMONIC (+ PRIVATE_KEY of the same account) of a testnet account with faucet QOR
-npm run window register && npm run window open
-npm run deploy:testnet                       # prints the ReceiptBook address -> RECEIPT_BOOK in .env
+cp .env.example .env                         # QORE_MNEMONIC of a testnet account with faucet QOR
+npm run window register && npm run window open   # register the ML-DSA-87 key; open the EVM window (a hybrid-signed tx)
+forge build && npm run receipt -- deploy     # prints the ReceiptBook address -> RECEIPT_BOOK in .env
 npm run receipt -- stamp README.md
 npm run receipt -- verify README.md
 ```
