@@ -37,6 +37,10 @@
       .hashform input { flex:1; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--fg); font:inherit; }
       button { padding:10px 16px; border:0; border-radius:10px; background:var(--acc); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
       .hash code { font-size:.8rem; }
+      .pill { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:99px; background:var(--acc); color:#fff; font-size:.75rem; vertical-align:2px; }
+      .steps { padding-left:1.2em; } .steps li { margin:6px 0; overflow-wrap:anywhere; }
+      .steps li.ok b { color:var(--ok); } .steps li.bad b { color:var(--bad); } .steps li.todo b { color:var(--mut); font-weight:500; }
+      button:disabled { opacity:.5; cursor:default; }
     </style>
   </head>
   <body>

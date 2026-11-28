@@ -9,7 +9,7 @@ the goal and the rules it worked under, and every claim below can be checked fro
    ABIs, ML-DSA-87 key and signature sizes, algorithm id 1 = Dilithium-5 / ML-DSA-87).
 2. **Scaffold with the official tool.** `create-qorechain-dapp` (template `foundry`) was inspected first (`npm pack`, read before running),
    then run inside an isolated sandbox with no network; its output was copied in.
-3. **Design small, then write the contract and its tests together.** `ReceiptBook.sol` and 13 Foundry tests: valid signature stored,
+3. **Design small, then write the contract and its tests together.** `ReceiptBook.sol` and its Foundry tests (13 at first; 23 now, with the QoreX path, fuzz and invariant tests): valid signature stored,
    bad signature, wrong document, replay by another account, no registered key, wrong algorithm (ML-KEM), one stamp per signer and
    document, two signers, key rotation, domain separation, missing receipt, a dead precompile failing closed, and the event payload.
 4. **Prove the risky assumption against the real chain before building on it.** Mocks can't show that the precompile verifies the exact
@@ -32,7 +32,33 @@ and `node_modules/`.
 Swift Bot Labs chose to enter, set the constraints (testnet only, no spending, no copied code from earlier projects, credit every template
 and library), owns the accounts and keys, and decides what is published.
 
+## Decision ledger
+Every design decision, why it was taken, and how it was checked. Times are UTC; commits are in `git log`.
+
+| # | When | Decision | Why | Checked by |
+| --- | --- | --- | --- | --- |
+| 1 | 27 Nov | Receipts for documents (hash + ML-DSA-87 signature), not another payment or agent app | Most fest entries are payments or agents; a signed receipt is a small, complete use of the two PQC precompiles | rules + project list read before starting |
+| 2 | 27 Nov | Verify ON CHAIN with `0x…0a01` against the key from `0x…0a02`, never a key passed in by the caller | A caller-supplied key would let anyone stamp for anyone | `test_no_registered_key_reverts`, `test_signature_replayed_by_another_account_reverts` |
+| 3 | 27 Nov | Bind chain id, contract and signer into the signed message | Stops replay across accounts, contracts and chains | `test_message_is_domain_separated` |
+| 4 | 27 Nov | Prove the message format against the LIVE precompile before deploying | Mocks can't show the real precompile verifies our exact bytes | `npm run live-check` (valid true, one byte changed false) |
+| 5 | 27 Nov | Emit the public key and signature in the event | Anyone can re-verify without trusting our storage or our page | `test_event_carries_key_and_signature`, `receipt verify` |
+| 6 | 27 Nov | Fee 100000uqor on the native link tx | First try refused: testnet minimum global fee is 40000uqor | tx `90BEABCE…` code 0 |
+| 7 | 28 Nov | Browser checker generated with `create-qorechain-dapp -t viem-wagmi`, reading only the public EVM RPC | The RPC sends CORS headers, so the page is plain static files; the REST API does not | built page checked headless at 390 and 1280 px |
+| 8 | 28 Nov | Re-verify ML-DSA-87 in the browser with a one-bit-flip control | A green tick that can't turn red proves nothing | control fails on every receipt on the live page |
+| 9 | 28 Nov | `verify` reads each event from its receipt's own block | The public RPC refuses log ranges over 10,000 blocks | `verify LICENSE` with no settings |
+| 10 | 28 Nov | QoreX stamping via `signArbitrary` + `stampFor`, plus a QoreX hybrid-signed anchor tx | QoreX signs messages with ML-DSA-87 but does not send EVM transactions yet; the fest asks for the hybrid-signed tx through QoreX | QoreSign format read from `@qorechain/qoresign` (`messagePqSignBytes`) and matched in `test_qorex_message_is_the_qoresign_format` |
+| 11 | 28 Nov | Relayer-safe `stampFor`: signature bound to signer + document; one receipt per signer and document across both paths | A relayer must not be able to redirect or duplicate a stamp | `test_relayer_cannot_redirect…`, `test_one_receipt_per_signer_and_document_across_both_paths` |
+| 12 | 28 Nov | Fuzz + invariant tests | Unit tests only cover cases we thought of | 3 fuzz tests, invariant over random stamp / relay / key-rotation sequences |
+
+## Who ran each step
+- Code, tests and docs: written by the AI coding agent, reviewed by its own test runs and the checks above.
+- Third-party code (the scaffolder, npm installs for the web app, inspecting `@qorechain/qoresign`): run only inside an isolated sandbox
+  with an allow-listed network.
+- On-chain steps (faucet, key registration, EVM window, deploys, stamps, relays): run from the command line by our operator under Swift Bot
+  Labs' accounts, one step at a time, each logged with its transaction hash (README "On testnet").
+- QoreX steps (wallet, key registration in QoreX, the QoreX stamp and its anchor transaction): done in the QoreX wallet by our operator.
+
 ## Checks that do not depend on trusting the AI
-- `forge test`: 13 tests.
+- `forge test`: 23 tests (19 unit, 3 fuzz, 1 invariant).
 - `npm run live-check`: the real precompile, not a mock.
 - `npm run receipt -- verify <file>`: re-verifies every receipt's ML-DSA-87 signature locally from the chain's event data.

@@ -18,23 +18,45 @@ import {
   type Hex,
 } from "viem";
 import { useAccount } from "wagmi";
+import { QorexStamp } from "./QorexStamp.js";
 
-/** ReceiptBook on QoreChain testnet (chain 9800), deployed 27 Nov 2026. Override with VITE_RECEIPT_BOOK. */
-export const BOOK = (import.meta.env.VITE_RECEIPT_BOOK ?? "0xfb2e45e72502591ebda2abe66adc63a051d5a2f3") as Address;
-const PQC_STATUS = "0x0000000000000000000000000000000000000a02" as Address;
+/** Our ReceiptBook deployments on QoreChain testnet (chain 9800), newest first. books.json next to the page (written at deploy
+ *  time) overrides this list; the first entry is the one new stamps go to. */
+const FALLBACK_BOOKS: Address[] = ["0xfb2e45e72502591ebda2abe66adc63a051d5a2f3"];
+export async function loadBooks(): Promise<Address[]> {
+  try {
+    const r = await fetch("./books.json", { cache: "no-cache" });
+    if (r.ok) {
+      const j = (await r.json()) as { books?: string[] };
+      const ok = (j.books ?? []).filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a)) as Address[];
+      if (ok.length) return ok;
+    }
+  } catch {}
+  return FALLBACK_BOOKS;
+}
+export const PQC_STATUS = "0x0000000000000000000000000000000000000a02" as Address;
 
 const abi = parseAbi([
   "function count() view returns (uint256)",
-  "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time))",
+  "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time, uint8 kind))",
+  "function qorexMessage(address signer, bytes32 docHash) view returns (bytes)",
+  "function qorexText(address signer, bytes32 docHash) view returns (bytes)",
   "function receiptsFor(bytes32 docHash) view returns (uint256[])",
   "function keyCurrent(uint256 id) view returns (bool)",
   "event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature)",
 ]);
 
+const V1_RECEIPT = parseAbi([
+  "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time))",
+]);
+export { abi as BOOK_ABI };
+
 // Reads go straight to the public EVM RPC (it sends CORS headers); no wallet is needed to check a receipt.
-const client = createPublicClient({ chain: qorechainTestnet, transport: http() });
+export const client = createPublicClient({ chain: qorechainTestnet, transport: http() });
 
 type Checked = {
+  book: Address;
+  kind: "direct" | "qorex";
   id: bigint;
   signer: Address;
   docHash: Hex;
@@ -50,23 +72,40 @@ type Checked = {
 
 /** Everything about one receipt, re-checked here: the stored record, the key's current status (0x0a02), and the
  *  ML-DSA-87 signature re-verified in this browser from the Stamped event (the chain already verified it with 0x0a01). */
-async function checkReceipt(id: bigint): Promise<Checked> {
+async function readReceipt(book: Address, id: bigint) {
+  try {
+    return await client.readContract({ address: book, abi, functionName: "receipt", args: [id] });
+  } catch {
+    // the first ReceiptBook returns the struct without `kind` (all its receipts are DIRECT)
+    return { ...(await client.readContract({ address: book, abi: V1_RECEIPT, functionName: "receipt", args: [id] })), kind: 0 };
+  }
+}
+
+async function checkReceipt(book: Address, id: bigint): Promise<Checked> {
   const [r, keyCurrent] = await Promise.all([
-    client.readContract({ address: BOOK, abi, functionName: "receipt", args: [id] }),
-    client.readContract({ address: BOOK, abi, functionName: "keyCurrent", args: [id] }),
+    readReceipt(book, id),
+    client.readContract({ address: book, abi, functionName: "keyCurrent", args: [id] }),
   ]);
-  const logs = await client.getLogs({ address: BOOK, fromBlock: r.blockNumber, toBlock: r.blockNumber });
+  const logs = await client.getLogs({ address: book, fromBlock: r.blockNumber, toBlock: r.blockNumber });
   const ev = parseEventLogs({ abi, logs, eventName: "Stamped" }).find((l) => l.args.id === id);
   if (!ev) throw new Error(`no Stamped event for receipt ${id} in block ${r.blockNumber}`);
-  const chainId = BigInt(await client.getChainId());
-  const message = hexToBytes(
-    encodePacked(["string", "uint256", "address", "address", "bytes32"], ["PQ-RECEIPT v1", chainId, BOOK, r.signer, r.docHash]),
-  );
+  // DIRECT: the signer's key over stampMessage(); QOREX: QoreX's message signature over qorexMessage() (QoreSign format)
+  const message =
+    r.kind === 1
+      ? hexToBytes(await client.readContract({ address: book, abi, functionName: "qorexMessage", args: [r.signer, r.docHash] }))
+      : hexToBytes(
+          encodePacked(
+            ["string", "uint256", "address", "address", "bytes32"],
+            ["PQ-RECEIPT v1", BigInt(await client.getChainId()), book, r.signer, r.docHash],
+          ),
+        );
   const pk = hexToBytes(ev.args.pubkey);
   const sig = hexToBytes(ev.args.signature);
   const tampered = message.slice();
   tampered[tampered.length - 1] ^= 1; // control: one flipped bit must fail
   return {
+    book,
+    kind: r.kind === 1 ? "qorex" : "direct",
     id,
     signer: r.signer,
     docHash: r.docHash,
@@ -81,17 +120,17 @@ async function checkReceipt(id: bigint): Promise<Checked> {
   };
 }
 
-async function sha256Hex(buf: ArrayBuffer): Promise<Hex> {
+export async function sha256Hex(buf: ArrayBuffer): Promise<Hex> {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)));
 }
 
 /** pqcKeyStatus(address) on the 0x0a02 precompile: is an ML-DSA-87 key registered for this account? */
-async function pqcKey(account: Address) {
+export async function pqcKey(account: Address) {
   const data = encodeFunctionData({ abi: parseAbi(["function pqcKeyStatus(address)"]), args: [account] });
   const { data: ret } = await client.call({ to: PQC_STATUS, data });
-  if (!ret || ret.length < 2 + 192) return { registered: false, keyBytes: 0 };
-  const [registered, , pubkey] = decodeAbiParameters([{ type: "bool" }, { type: "uint8" }, { type: "bytes" }], ret);
-  return { registered, keyBytes: (pubkey.length - 2) / 2 };
+  if (!ret || ret.length < 2 + 192) return { registered: false, alg: 0, keyBytes: 0, pubkey: "0x" as Hex };
+  const [registered, alg, pubkey] = decodeAbiParameters([{ type: "bool" }, { type: "uint8" }, { type: "bytes" }], ret);
+  return { registered, alg, keyBytes: (pubkey.length - 2) / 2, pubkey };
 }
 
 const short = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
@@ -105,7 +144,10 @@ function ReceiptCard({ c }: { c: Checked }) {
   return (
     <div className="card">
       <div className="row">
-        <b>Receipt #{c.id.toString()}</b>
+        <b>
+          Receipt #{c.id.toString()}
+          {c.kind === "qorex" && <span className="pill">QoreX</span>}
+        </b>
         <span className="mut">
           {when(c.time)} · block {c.blockNumber.toString()}
         </span>
@@ -141,6 +183,8 @@ function ReceiptCard({ c }: { c: Checked }) {
         <dd>
           <code>{c.docHash}</code>
         </dd>
+        <dt>Signed with</dt>
+        <dd>{c.kind === "qorex" ? "QoreX wallet (message signature, relayed)" : "the signer's own key (command line)"}</dd>
         <dt>Transaction</dt>
         <dd>
           <code title={c.tx}>{short(c.tx)}</code>
@@ -150,16 +194,21 @@ function ReceiptCard({ c }: { c: Checked }) {
   );
 }
 
-function Checker() {
-  const [doc, setDoc] = useState<{ name: string; hash: Hex } | null>(null);
+type Doc = { name: string; hash: Hex };
+
+function Checker({ books, doc, setDoc }: { books: Address[]; doc: Doc | null; setDoc: (d: Doc) => void }) {
   const [typed, setTyped] = useState("");
   const [typedBad, setTypedBad] = useState(false);
   const q = useQuery({
-    queryKey: ["doc", doc?.hash],
+    queryKey: ["doc", doc?.hash, books.join()],
     enabled: !!doc,
     queryFn: async () => {
-      const ids = await client.readContract({ address: BOOK, abi, functionName: "receiptsFor", args: [doc!.hash] });
-      return Promise.all(ids.map(checkReceipt));
+      const all: Checked[] = [];
+      for (const b of books) {
+        const ids = await client.readContract({ address: b, abi, functionName: "receiptsFor", args: [doc!.hash] });
+        all.push(...(await Promise.all(ids.map((id) => checkReceipt(b, id)))));
+      }
+      return all;
     },
   });
   const onFile = async (f?: File | null) => {
@@ -190,12 +239,7 @@ function Checker() {
           if (ok) setDoc({ name: "", hash: v.toLowerCase() as Hex });
         }}
       >
-        <input
-          aria-label="Document SHA-256"
-          placeholder="or paste a SHA-256: 0x + 64 hex"
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-        />
+        <input aria-label="Document SHA-256" placeholder="or paste a SHA-256: 0x + 64 hex" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <button type="submit">Check</button>
       </form>
       {typedBad && <p className="bad">That is not a SHA-256: it needs 0x and 64 hex characters.</p>}
@@ -212,52 +256,58 @@ function Checker() {
           <b>No receipt for this exact file.</b> Nobody stamped it, or it changed since: one changed byte gives a different hash.
         </div>
       )}
-      {q.data?.map((c) => <ReceiptCard key={c.id.toString()} c={c} />)}
+      {q.data?.map((c) => <ReceiptCard key={c.book + c.id.toString()} c={c} />)}
     </section>
   );
 }
 
-function Recent() {
+function Recent({ books }: { books: Address[] }) {
   const q = useQuery({
-    queryKey: ["recent"],
+    queryKey: ["recent", books.join()],
     queryFn: async () => {
-      const n = await client.readContract({ address: BOOK, abi, functionName: "count" });
-      const ids: bigint[] = [];
-      for (let i = n - 1n; i >= 0n && ids.length < 5; i--) ids.push(i);
-      return { n, list: await Promise.all(ids.map(checkReceipt)) };
+      let total = 0n;
+      const list: Checked[] = [];
+      for (const b of books) {
+        const n = await client.readContract({ address: b, abi, functionName: "count" });
+        total += n;
+        for (let i = n - 1n; i >= 0n && list.length < 6; i--) list.push(await checkReceipt(b, i));
+      }
+      return { total, list };
     },
   });
   return (
     <section>
       <h2>
-        Latest receipts {q.data && <span className="mut">({q.data.n.toString()} in total)</span>}
+        Latest receipts {q.data && <span className="mut">({q.data.total.toString()} in total)</span>}
       </h2>
       {q.isLoading && <p>Loading and re-verifying…</p>}
       {q.error && <p className="bad">Could not read the chain: {(q.error as Error).message}</p>}
-      {q.data?.list.map((c) => <ReceiptCard key={c.id.toString()} c={c} />)}
+      {q.data?.list.map((c) => <ReceiptCard key={c.book + c.id.toString()} c={c} />)}
     </section>
   );
 }
 
-function MyAccount() {
+function MyAccount({ books }: { books: Address[] }) {
   const { address, chainId, isConnected } = useAccount();
   const key = useQuery({ queryKey: ["pqc", address], enabled: !!address, queryFn: () => pqcKey(address!) });
   const mine = useQuery({
-    queryKey: ["mine", address],
+    queryKey: ["mine", address, books.join()],
     enabled: !!address,
     queryFn: async () => {
-      const n = await client.readContract({ address: BOOK, abi, functionName: "count" });
-      const out: bigint[] = [];
-      for (let i = 0n; i < n; i++) {
-        const r = await client.readContract({ address: BOOK, abi, functionName: "receipt", args: [i] });
-        if (r.signer.toLowerCase() === address!.toLowerCase()) out.push(i);
+      const out: string[] = [];
+      for (const [bi, b] of books.entries()) {
+        const n = await client.readContract({ address: b, abi, functionName: "count" });
+        for (let i = 0n; i < n; i++) {
+          const r = await readReceipt(b, i);
+          if (r.signer.toLowerCase() === address!.toLowerCase()) out.push((bi ? "v1 " : "") + "#" + i.toString());
+        }
       }
       return out;
     },
   });
   return (
     <section>
-      <h2>Your account</h2>
+      <h2>Your account (EVM)</h2>
       <ConnectButton chainStatus="icon" showBalance={false} />
       {isConnected && address ? (
         <div className="card">
@@ -274,19 +324,19 @@ function MyAccount() {
               <Mark ok={false} text="No post-quantum key registered for this account yet" />
             )}
           </p>
-          <p>
-            Receipts signed by this account:{" "}
-            {mine.data ? (mine.data.length ? mine.data.map((i) => "#" + i.toString()).join(", ") : "none yet") : "…"}
-          </p>
+          <p>Receipts signed by this account: {mine.data ? (mine.data.length ? mine.data.join(", ") : "none yet") : "…"}</p>
         </div>
       ) : (
-        <p className="mut">Connect QoreX to see whether your account has a post-quantum key and which receipts it signed.</p>
+        <p className="mut">Connect QoreX here to see whether your account has a post-quantum key and which receipts it signed.</p>
       )}
     </section>
   );
 }
 
 export function App() {
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const booksQ = useQuery({ queryKey: ["books"], queryFn: loadBooks, staleTime: Infinity });
+  const books = booksQ.data;
   return (
     <main>
       <header>
@@ -294,22 +344,27 @@ export function App() {
         <h1>PQ Receipt</h1>
         <p className="lede">
           Who signed this file, with a key a quantum computer can't forge? Each receipt carries an ML-DSA-87 signature that the chain
-          checked before storing it. Check any file here, and the signature is verified again in your browser.
+          checked before storing it. Check any file here, and the signature is verified again in your browser. Sign one yourself with
+          QoreX.
         </p>
       </header>
-      <Checker />
-      <MyAccount />
-      <Recent />
+      {books ? (
+        <>
+          <Checker books={books} doc={doc} setDoc={setDoc} />
+          <QorexStamp book={books[0]} doc={doc} />
+          <MyAccount books={books} />
+          <Recent books={books} />
+        </>
+      ) : (
+        <p>Loading…</p>
+      )}
       <section>
-        <h2>Stamp a document</h2>
-        <p>
-          Stamping needs your ML-DSA-87 secret key. QoreX keeps it to itself and does not sign EVM transactions yet, so stamps are made
-          from the command line in the repository:
-        </p>
+        <h2>Stamp from the command line</h2>
+        <p>With your own ML-DSA-87 key (no wallet), from the repository:</p>
         <pre>npm run receipt -- stamp contract.pdf</pre>
         <p className="mut">
-          Contract <code>{BOOK}</code> on QoreChain Testnet (chain 9800). Source, tests and the on-chain record:{" "}
-          <a href="https://github.com/swiftbotlabs/pq-receipt">github.com/swiftbotlabs/pq-receipt</a>
+          Contracts on QoreChain Testnet (chain 9800): {books?.map((b, i) => <code key={b}>{(i ? " · earlier " : "") + b}</code>)}. Source,
+          tests and the on-chain record: <a href="https://github.com/swiftbotlabs/pq-receipt">github.com/swiftbotlabs/pq-receipt</a>
         </p>
       </section>
     </main>

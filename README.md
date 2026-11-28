@@ -12,39 +12,58 @@ Use it for an invoice you approved, a contract you agreed to, a release you ship
 > Status: QoreChain **testnet** (`qorechain-diana`, EVM chain 9800). Contract address and tx links: see "On testnet" below.
 
 ## How it works
-1. `npm run receipt -- stamp invoice.pdf`: hashes the file, asks the contract for the exact message to sign
-   (`"PQ-RECEIPT v1" ‖ chainId ‖ contract ‖ signer ‖ docHash`, so a signature can't be replayed by another account, contract or chain),
-   signs it with the account's ML-DSA-87 key (4,627-byte signature), and sends `stamp(docHash, signature)`.
-2. `ReceiptBook.stamp` reads the signer's registered key from `0x…0a02`, requires ML-DSA-87, verifies the signature with `0x…0a01`, and only
-   then stores the receipt (signer, docHash, keccak of the key, block, time). The `Stamped` event carries the public key and the signature.
-3. `npm run receipt -- verify invoice.pdf`: finds every receipt for the file and re-verifies each ML-DSA-87 signature **locally** from the
-   event (no trust in us or the contract's storage), then asks the chain whether that key is still the signer's current key.
+There are two ways to sign a receipt; both end in the same on-chain check.
 
-QoreChain makes every EVM transaction post-quantum too: the account needs a registered ML-DSA-87 key and an EVM window opened by a
-**hybrid-signed** (secp256k1 + ML-DSA-87) native transaction. `npm run window register` / `npm run window open` do both.
+**With QoreX, in the browser** ([live page](https://apps.swiftbotlab.workers.dev/proof/pq-receipt/), `web/`):
+1. Choose a file; it is hashed on your device. **Stamp with QoreX** asks the wallet to sign the receipt text
+   `PQ-RECEIPT v1|<contract>|<your address>|<file SHA-256>` with your account's ML-DSA-87 key (QoreX `signArbitrary`, QoreSign
+   message format: the key signs `"qorechain-msg-v1|qorechain-diana|" + text`). QoreX shows you the text before you approve. The page then
+   verifies the signature against the key registered for your account (`0x…0a02`) before it goes on.
+2. QoreX sends a **hybrid-signed** (secp256k1 + ML-DSA-87) native transaction that anchors the stamp: 1 uqor to yourself with the file's
+   hash as memo. QoreX reports whether the committed transaction carries the ML-DSA-87 layer.
+3. `ReceiptBook.stampFor(signer, docHash, signature)` records it: the contract rebuilds the exact QoreSign bytes, reads the signer's
+   registered key, and verifies the signature with `0x…0a01`. QoreX does not send EVM transactions yet, so any account can relay the signed
+   request (`npm run receipt -- relay <file>.json`): the signature binds the contract, the signer and the document, so a relayer can't change
+   or redirect it.
+
+**From the command line, with your own key** (`scripts/receipt.ts`):
+1. `npm run receipt -- stamp invoice.pdf` hashes the file, signs `"PQ-RECEIPT v1" ‖ chainId ‖ contract ‖ signer ‖ docHash` with the
+   account's ML-DSA-87 key (4,627-byte signature) and sends `stamp(docHash, signature)`, which runs the same checks.
+
+**Checking** (`npm run receipt -- verify <file>`, or the live page): every receipt for the file, each ML-DSA-87 signature re-verified
+locally from the `Stamped` event (public key + signature), whether the key matches the stored key hash, and whether the signer still uses
+that key (`keyCurrent`). The page does the same in the browser, with a control that must fail (one flipped bit).
+
+QoreChain makes every EVM transaction post-quantum too: the sending account needs a registered ML-DSA-87 key and an EVM window opened by
+a hybrid-signed native transaction. `npm run window register` / `npm run window open` do both from the command line; QoreX does them for
+its own accounts.
+
+Why the design is safe, and what it does not protect: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
 ## Run it
 Node 20+, Foundry.
 ```bash
 npm install
-forge test                                   # 13 tests; the precompiles are stood in by mocks (see test/ReceiptBook.t.sol)
+forge test                                   # 23 tests: 19 unit (both stamping paths), 3 fuzz, 1 invariant; precompiles are mocks
 npm run live-check                           # read-only: a real ML-DSA-87 signature over the receipt message verifies on the
                                              # LIVE testnet precompile 0x0a01, and fails when one byte changes
+npm run receipt -- verify LICENSE            # read-only, no .env needed: our testnet deployments are in deployments/testnet.json
 cp .env.example .env                         # QORE_MNEMONIC of a testnet account with faucet QOR
 npm run window register && npm run window open   # register the ML-DSA-87 key; open the EVM window (a hybrid-signed tx)
-forge build && npm run receipt -- deploy     # prints the ReceiptBook address -> RECEIPT_BOOK in .env
+forge build && npm run receipt -- deploy     # deploys ReceiptBook and records it in deployments/<network>.json
 npm run receipt -- stamp README.md
-npm run receipt -- verify README.md
-npm run receipt -- verify LICENSE           # no .env needed: verify is read-only and defaults to our testnet ReceiptBook
+npm run receipt -- relay pq-receipt-xxxx.json  # record a request signed with QoreX on the web page
 ```
 
 ## On testnet
 <!-- ONCHAIN:BEGIN -->
-QoreChain testnet (`qorechain-diana`, EVM chain 9800), 27 Nov 2026. Account `qor1g2xyx7ux2szf5n0ffafzc5jc303gprvd994pqk` = `0x428c437b8654049a4dE94f522c52588bE2808d8d`.
+QoreChain testnet (`qorechain-diana`, EVM chain 9800). Command-line account (`QORE_MNEMONIC`, @qorechain/sdk): `qor1g2xyx7ux2szf5n0ffafzc5jc303gprvd994pqk` = `0x428c437b8654049a4dE94f522c52588bE2808d8d`; every transaction in this table was sent by it. Look any of them up on [explore.qore.network](https://explore.qore.network) (switch the explorer to Testnet first; it opens on mainnet).
+
+First ReceiptBook (v1, 27 Nov 2026; command-line stamps only):
 | Step | Transaction |
 | --- | --- |
 | ML-DSA-87 key registered (`MsgRegisterPQCKeyV2`) | `446346375276B00EFABC7C371B21FD6A5307970B94756D20A1F320FA46D79A6C` |
-| Hybrid-signed (secp256k1 + ML-DSA-87) native tx, the QoreX link | `90BEABCE6654252125E814E884DAFEF5BE608EE42870F28648F28BBC41C0EBB1` |
+| Hybrid-signed (secp256k1 + ML-DSA-87) native self-send with the fest's registration memo, sent from the command line (`receipt.ts link`, @qorechain/sdk `EthNativeSigner`), not from the QoreX wallet | `90BEABCE6654252125E814E884DAFEF5BE608EE42870F28648F28BBC41C0EBB1` |
 | EVM window opened (hybrid-signed) | `669536F7B40381930C88BB1A2669DA684E912A6B834CD2257D3D8629855B42E9` |
 | ReceiptBook deployed at `0xfb2e45e72502591ebda2abe66adc63a051d5a2f3` (block 10853951) | `0x4cb3231037ecf2800b236a05f81547da0859af92ea37a1ae27ad4f1fcb930164` |
 | Receipt 0: this README, docHash `0xf857ec17…c2b746`, 4,627-byte ML-DSA-87 signature verified on chain | `0x218d8d5bf46041847060d138446b4b1756fbc59f1c98a9fc17b06c3d0f050371` |
@@ -55,11 +74,11 @@ QoreChain testnet (`qorechain-diana`, EVM chain 9800), 27 Nov 2026. Account `qor
 (The README has changed since, so verifying today's file finds no receipt: that is the point.)
 <!-- ONCHAIN:END -->
 
-## Check a receipt in the browser
+## The web app
 Live: **https://apps.swiftbotlab.workers.dev/proof/pq-receipt/** (drop `LICENSE` from this repo on it to see receipt 1).
-`web/` is a static page (Vite + React, scaffolded with create-qorechain-dapp's `viem-wagmi` template): drop a file and it shows every
-receipt for that exact file, re-verifies each ML-DSA-87 signature in the browser from the `Stamped` event (with a one-bit-flipped
-control), and checks whether the signer still uses that key. Connect QoreX to see your account's registered key and its receipts.
+`web/` was generated with `npx create-qorechain-dapp web -t viem-wagmi` (Vite + React + wagmi + RainbowKit with
+`@qorechain/qorex-rainbowkit`) and keeps the template's structure. It checks any file (every receipt, each ML-DSA-87 signature verified
+again in the browser), stamps with QoreX (above), and, connected to QoreX, shows your account's registered key and its receipts.
 `cd web && npm ci && npm run dev`. Details in [web/README.md](web/README.md).
 
 ## Limits
@@ -67,8 +86,8 @@ Testnet only. A receipt proves that the registered key signed the document hash;
 If an account's ML-DSA-87 key is rotated, old receipts stay valid as records of the old key (`keyCurrent` shows the change).
 
 ## Credits
-Scaffolded with `create-qorechain-dapp` 0.14.0, template `foundry` (QoreChain, Apache-2.0); `scripts/window.ts` is the template's EVM
-window helper, unchanged. Uses `@qorechain/sdk` and `@qorechain/evm` (Apache-2.0), forge-std (MIT/Apache-2.0, vendored in `lib/`), viem (MIT).
+Scaffolded with `create-qorechain-dapp` 0.14.0 (QoreChain, Apache-2.0): the repository root from template `foundry`
+(`scripts/window.ts` is the template's EVM window helper, unchanged) and `web/` from template `viem-wagmi`. Uses `@qorechain/sdk` and `@qorechain/evm` (Apache-2.0), forge-std (MIT/Apache-2.0, vendored in `lib/`), viem (MIT).
 How AI was used to build it: [AI_USAGE.md](AI_USAGE.md).
 
 ## License

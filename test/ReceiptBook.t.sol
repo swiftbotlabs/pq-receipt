@@ -35,7 +35,7 @@ contract ReceiptBookTest is Test {
         vm.etch(address(0x0a01), address(new MockVerify()).code);
         status = MockStatus(address(0x0a02));
         status.set(alice, keyA, 1);
-        book = new ReceiptBook();
+        book = new ReceiptBook("qorechain-diana");
     }
 
     function sigFor(bytes memory key, address signer, bytes32 d) internal view returns (bytes memory) {
@@ -123,13 +123,99 @@ contract ReceiptBookTest is Test {
     function test_message_is_domain_separated() public {
         bytes memory m = book.stampMessage(alice, doc);
         assertEq(m, abi.encodePacked("PQ-RECEIPT v1", block.chainid, address(book), alice, doc));
-        ReceiptBook other = new ReceiptBook();
+        ReceiptBook other = new ReceiptBook("qorechain-diana");
         assertTrue(keccak256(other.stampMessage(alice, doc)) != keccak256(m));
     }
 
     function test_missing_receipt_reverts() public {
         vm.expectRevert(abi.encodeWithSelector(ReceiptBook.NoSuchReceipt.selector, uint256(7)));
         book.receipt(7);
+    }
+
+    // ---- QoreX path: a message signature made in the wallet (signArbitrary), sent by any relayer ----
+
+    function qsig(bytes memory key, address signer, bytes32 d) internal view returns (bytes memory) {
+        return abi.encodePacked(keccak256(abi.encodePacked(key, book.qorexMessage(signer, d))));
+    }
+
+    function test_qorex_message_is_the_qoresign_format() public {
+        bytes memory expected = abi.encodePacked(
+            "qorechain-msg-v1|qorechain-diana|PQ-RECEIPT v1|", vm.toLowercase(vm.toString(address(book))), "|",
+            vm.toLowercase(vm.toString(alice)), "|", vm.toString(doc));
+        assertEq(book.qorexMessage(alice, doc), expected);
+    }
+
+    function test_qorex_stamp_relayed_by_anyone_is_stored_for_the_signer() public {
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.prank(address(0x5E1A7)); // a relayer with no key at all
+        uint256 id = book.stampFor(alice, doc, s);
+        ReceiptBook.Receipt memory r = book.receipt(id);
+        assertEq(r.signer, alice);
+        assertEq(r.kind, book.QOREX());
+        assertEq(r.keyHash, keccak256(keyA));
+    }
+
+    function test_relayer_cannot_redirect_a_qorex_signature_to_another_signer() public {
+        status.set(bob, keyA, 1); // even with the same key registered for bob
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stampFor(bob, doc, s);
+    }
+
+    function test_qorex_signature_does_not_work_as_a_direct_stamp_and_back() public {
+        bytes memory q = qsig(keyA, alice, doc);
+        vm.prank(alice);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stamp(doc, q);
+        bytes memory d = sigFor(keyA, alice, doc);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stampFor(alice, doc, d);
+    }
+
+    function test_qorex_signature_for_another_network_is_refused() public {
+        ReceiptBook mainnetBook = new ReceiptBook("qorechain-vladi");
+        bytes memory s = abi.encodePacked(keccak256(abi.encodePacked(keyA, mainnetBook.qorexMessage(alice, doc))));
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stampFor(alice, doc, s); // signed for the mainnet chain id and another contract
+    }
+
+    function test_one_receipt_per_signer_and_document_across_both_paths() public {
+        bytes memory d0 = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        book.stamp(doc, d0);
+        bytes memory q = qsig(keyA, alice, doc);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.AlreadyStamped.selector, uint256(0)));
+        book.stampFor(alice, doc, q);
+    }
+
+    // ---- fuzz ----
+
+    /// Any document, any signer with a registered key: a correct signature stamps, and so does nothing else.
+    function testFuzz_stamp_roundtrip(bytes32 d, uint160 who, bytes calldata key) public {
+        vm.assume(key.length > 0 && who > 0x10000);
+        address signer = address(who);
+        status.set(signer, key, 1);
+        bytes memory s = qsig(key, signer, d);
+        uint256 id = book.stampFor(signer, d, s);
+        assertEq(book.receipt(id).docHash, d);
+        assertEq(book.receiptsFor(d)[0], id);
+    }
+
+    /// Flip any one bit of a valid signature: refused.
+    function testFuzz_any_bit_flip_in_the_signature_is_refused(uint8 byteIdx, uint8 bit) public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        s[byteIdx % s.length] ^= bytes1(uint8(1) << (bit % 8));
+        vm.prank(alice);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stamp(doc, s);
+    }
+
+    /// A signature for one document never stamps a different one.
+    function testFuzz_signature_is_bound_to_its_document(bytes32 other) public {
+        vm.assume(other != doc);
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stampFor(alice, other, s);
     }
 
     function test_dead_precompile_fails_closed() public {
@@ -148,11 +234,72 @@ contract ReceiptBookEventTest is Test {
         vm.etch(address(0x0a01), address(new MockVerify()).code);
         bytes memory key = hex"aa01aa02";
         MockStatus(address(0x0a02)).set(address(this), key, 1);
-        ReceiptBook book = new ReceiptBook();
+        ReceiptBook book = new ReceiptBook("qorechain-diana");
         bytes32 d = sha256("x");
         bytes memory s = abi.encodePacked(keccak256(abi.encodePacked(key, book.stampMessage(address(this), d))));
         vm.expectEmit(true, true, true, true);
         emit Stamped(0, address(this), d, keccak256(key), key, s);
         book.stamp(d, s);
+    }
+}
+
+/// Invariant: whatever sequence of stamp / stampFor / key rotations a fuzzer throws at the book, every stored receipt names a key
+/// that really was registered for its signer when it was stored, ids are dense, and receiptsFor() indexes exactly the stored receipts.
+contract Handler is Test {
+    ReceiptBook public book;
+    MockStatus status;
+    address[3] public users = [address(0xA1), address(0xB2), address(0xC3)];
+    mapping(address => bytes) public keyAt;      // current key per user
+    mapping(bytes32 => bool) public everRegistered; // keccak(user, keyHash) seen as a registration
+    bytes32[] public docs;
+
+    constructor(ReceiptBook b, MockStatus st) {
+        book = b; status = st;
+        for (uint256 i; i < 3; i++) rotate(i, uint64(i + 1));
+    }
+    function rotate(uint256 u, uint64 salt) public {
+        address a = users[u % 3];
+        bytes memory k = abi.encodePacked(salt, a);
+        keyAt[a] = k; status.set(a, k, 1);
+        everRegistered[keccak256(abi.encodePacked(a, keccak256(k)))] = true;
+    }
+    function stampDirect(uint256 u, bytes32 d) public {
+        address a = users[u % 3];
+        bytes memory s = abi.encodePacked(keccak256(abi.encodePacked(keyAt[a], book.stampMessage(a, d))));
+        vm.prank(a);
+        try book.stamp(d, s) { docs.push(d); } catch {}
+    }
+    function stampRelayed(uint256 u, bytes32 d, bool corrupt) public {
+        address a = users[u % 3];
+        bytes memory s = abi.encodePacked(keccak256(abi.encodePacked(keyAt[a], book.qorexMessage(a, d))));
+        if (corrupt) s[0] ^= 0x01;
+        try book.stampFor(a, d, s) { docs.push(d); } catch {}
+    }
+    function docCount() external view returns (uint256) { return docs.length; }
+}
+
+contract ReceiptBookInvariantTest is Test {
+    ReceiptBook book;
+    Handler h;
+
+    function setUp() public {
+        vm.etch(address(0x0a02), address(new MockStatus()).code);
+        vm.etch(address(0x0a01), address(new MockVerify()).code);
+        book = new ReceiptBook("qorechain-diana");
+        h = new Handler(book, MockStatus(address(0x0a02)));
+        targetContract(address(h));
+    }
+
+    function invariant_every_receipt_names_a_key_its_signer_registered() public view {
+        uint256 n = book.count();
+        assertEq(n, h.docCount());
+        for (uint256 i; i < n; i++) {
+            ReceiptBook.Receipt memory r = book.receipt(i);
+            assertTrue(h.everRegistered(keccak256(abi.encodePacked(r.signer, r.keyHash))));
+            uint256[] memory ids = book.receiptsFor(r.docHash);
+            bool found;
+            for (uint256 j; j < ids.length; j++) if (ids[j] == i) found = true;
+            assertTrue(found);
+        }
     }
 }

@@ -7,15 +7,17 @@
  *                                            Stamped event (public key + signature), and ask the chain whether the key is still current
  *   npm run receipt -- deploy                deploy ReceiptBook from the QORE_MNEMONIC account (run `forge build` first)
  *   npm run receipt -- link <nonce>          one hybrid-signed (secp256k1 + ML-DSA-87) native self-send carrying <nonce> as memo
+ *   npm run receipt -- relay <request.json>  record a receipt signed in QoreX (the web app's "Stamp with QoreX" file) with stampFor;
+ *                                            any account can relay it: the ML-DSA-87 signature binds the signer and the document
  *
  * Account: QORE_MNEMONIC (m/44'/60'/0'/0/0; its ML-DSA-87 key is derived from it). Contract: RECEIPT_BOOK. Network: QORE_NETWORK.
  * Stamping is an EVM tx: the account needs a registered ML-DSA-87 key and an open EVM window (npm run window register / open).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { StargateClient } from "@cosmjs/stargate";
 import { EthNativeSigner, deriveUnifiedAccount, getNetwork, pqcSign, pqcVerify } from "@qorechain/sdk";
-import { createPublicClient, createWalletClient, http, parseAbi, parseEventLogs, toHex, hexToBytes, keccak256, defineChain, type Hex, type Address } from "viem";
+import { createPublicClient, createWalletClient, http, parseAbi, parseEventLogs, toHex, hexToBytes, keccak256, defineChain, encodeFunctionData, decodeAbiParameters, type Hex, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 const NET = (process.env.QORE_NETWORK ?? "testnet") as "testnet" | "mainnet";
@@ -26,7 +28,9 @@ const ABI = parseAbi([
   "function stampMessage(address signer, bytes32 docHash) view returns (bytes)",
   "function stamp(bytes32 docHash, bytes pqSig) returns (uint256)",
   "function receiptsFor(bytes32 docHash) view returns (uint256[])",
-  "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time))",
+  "function qorexMessage(address signer, bytes32 docHash) view returns (bytes)",
+  "function stampFor(address signer, bytes32 docHash, bytes pqSig) returns (uint256)",
+  "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time, uint8 kind))",
   "function keyCurrent(uint256 id) view returns (bool)",
   "event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature)",
 ]);
@@ -37,9 +41,12 @@ async function account() {
   return deriveUnifiedAccount(m);
 }
 const fileHash = (f: string) => ("0x" + createHash("sha256").update(readFileSync(f)).digest("hex")) as Hex;
+function deployed(): { receiptBook: string; block: string; previous?: string[] } | undefined {
+  try { return JSON.parse(readFileSync(new URL(`../deployments/${NET}.json`, import.meta.url), "utf8")); } catch { return undefined; }
+}
 function book(): Address {
-  // Default: our testnet deployment (README "On testnet"); set RECEIPT_BOOK for your own.
-  const a = process.env.RECEIPT_BOOK?.trim() || (NET === "testnet" ? "0xfb2e45e72502591ebda2abe66adc63a051d5a2f3" : "");
+  // Default: our latest deployment on this network (deployments/<network>.json, written by `deploy`); RECEIPT_BOOK overrides it.
+  const a = process.env.RECEIPT_BOOK?.trim() || deployed()?.receiptBook || "";
   if (!/^0x[0-9a-fA-F]{40}$/.test(a)) throw new Error("set RECEIPT_BOOK to the deployed ReceiptBook address");
   return a as Address;
 }
@@ -63,23 +70,35 @@ async function stamp(file: string) {
   console.log(JSON.stringify({ file, docHash, receiptId: ev?.args.id?.toString(), signer: acc.evm, tx: hash, block: rc.blockNumber.toString(), sigBytes: sig.length }));
 }
 
+// v2 receipts carry `kind`; the first ReceiptBook (v1) returns the same struct without it (all DIRECT).
+const V1_RECEIPT = parseAbi(["function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time))"]);
+async function readReceipt(pub: any, B: Address, id: bigint): Promise<{ blockNumber: bigint; kind: number }> {
+  try { return await pub.readContract({ address: B, abi: ABI, functionName: "receipt", args: [id] }); }
+  catch { const r = await pub.readContract({ address: B, abi: V1_RECEIPT, functionName: "receipt", args: [id] }); return { ...r, kind: 0 }; }
+}
+
 async function verify(file: string) {
-  const B = book(), { pub } = await clients(), docHash = fileHash(file);
-  const ids = await pub.readContract({ address: B, abi: ABI, functionName: "receiptsFor", args: [docHash] });
+  const { pub } = await clients(), docHash = fileHash(file);
+  // Every ReceiptBook we deployed on this network (the current one first), unless RECEIPT_BOOK names one.
+  const books = (process.env.RECEIPT_BOOK?.trim() ? [book()] : [book(), ...((deployed()?.previous ?? []) as Address[])]);
   const out = [];
-  for (const id of ids) {
-    // Each receipt stores its block, so read the Stamped event from that one block: no scan from a start block, and no clash with
-    // the public RPC's 10,000-block log range limit.
-    const r = await pub.readContract({ address: B, abi: ABI, functionName: "receipt", args: [id] });
-    const logs = await pub.getContractEvents({ address: B, abi: ABI, eventName: "Stamped", args: { docHash }, fromBlock: r.blockNumber, toBlock: r.blockNumber });
-    const ev = logs.find((l) => l.args.id === id);
-    if (!ev) { out.push({ id: id.toString(), ok: false, why: `Stamped event not found in block ${r.blockNumber}` }); continue; }
-    const { signer, pubkey, signature, keyHash } = ev.args as { signer: Address; pubkey: Hex; signature: Hex; keyHash: Hex };
-    const msg = await pub.readContract({ address: B, abi: ABI, functionName: "stampMessage", args: [signer, docHash] });
-    const sigOk = pqcVerify(hexToBytes(pubkey), hexToBytes(msg), hexToBytes(signature));
-    const keyMatches = keccak256(pubkey) === keyHash;
-    const current = await pub.readContract({ address: B, abi: ABI, functionName: "keyCurrent", args: [id] });
-    out.push({ id: id.toString(), signer, tx: ev.transactionHash, mlDsa87Valid: sigOk, keyHashMatches: keyMatches, keyStillCurrent: current });
+  for (const B of books) {
+    const ids = await pub.readContract({ address: B, abi: ABI, functionName: "receiptsFor", args: [docHash] });
+    for (const id of ids) {
+      // Each receipt stores its block, so read the Stamped event from that one block: no scan from a start block, and no clash with
+      // the public RPC's 10,000-block log range limit.
+      const r = await readReceipt(pub, B, id);
+      const logs = await pub.getContractEvents({ address: B, abi: ABI, eventName: "Stamped", args: { docHash }, fromBlock: r.blockNumber, toBlock: r.blockNumber });
+      const ev = logs.find((l) => l.args.id === id);
+      if (!ev) { out.push({ book: B, id: id.toString(), ok: false, why: `Stamped event not found in block ${r.blockNumber}` }); continue; }
+      const { signer, pubkey, signature, keyHash } = ev.args as { signer: Address; pubkey: Hex; signature: Hex; keyHash: Hex };
+      // DIRECT receipts sign stampMessage(); QOREX receipts sign the QoreSign message qorexMessage() (see ReceiptBook.sol)
+      const msg = await pub.readContract({ address: B, abi: ABI, functionName: r.kind === 1 ? "qorexMessage" : "stampMessage", args: [signer, docHash] });
+      const sigOk = pqcVerify(hexToBytes(pubkey), hexToBytes(msg), hexToBytes(signature));
+      const keyMatches = keccak256(pubkey) === keyHash;
+      const current = await pub.readContract({ address: B, abi: ABI, functionName: "keyCurrent", args: [id] });
+      out.push({ book: B, id: id.toString(), kind: r.kind === 1 ? "qorex" : "direct", signer, tx: ev.transactionHash, mlDsa87Valid: sigOk, keyHashMatches: keyMatches, keyStillCurrent: current });
+    }
   }
   console.log(JSON.stringify({ file, docHash, receipts: out }, null, 1));
   if (!out.length || out.some((x: any) => !x.mlDsa87Valid || !x.keyHashMatches)) process.exit(1);
@@ -89,10 +108,15 @@ async function deploy() {
   const acc = await account(), { pub, chain } = await clients();
   const art = JSON.parse(readFileSync(new URL("../out/ReceiptBook.sol/ReceiptBook.json", import.meta.url), "utf8"));
   const w = createWalletClient({ account: privateKeyToAccount(acc.privateKey as Hex), chain, transport: http(EVM_RPC) });
-  const hash = await w.deployContract({ abi: art.abi, bytecode: art.bytecode.object as Hex });
+  const nativeChainId = n.chainId; // "qorechain-diana" on testnet: QoreX signs messages for this id
+  const hash = await w.deployContract({ abi: art.abi, bytecode: art.bytecode.object as Hex, args: [nativeChainId] });
   const rc = await pub.waitForTransactionReceipt({ hash });
   if (rc.status !== "success" || !rc.contractAddress) throw new Error("deploy failed: " + hash);
-  console.log(JSON.stringify({ receiptBook: rc.contractAddress, deployTx: hash, block: rc.blockNumber.toString(), deployer: acc.evm }));
+  const prev = deployed();
+  const rec = { receiptBook: rc.contractAddress, block: rc.blockNumber.toString(), deployTx: hash, deployer: acc.evm, nativeChainId,
+    previous: prev ? [prev.receiptBook, ...(prev.previous ?? [])] : [] };
+  writeFileSync(new URL(`../deployments/${NET}.json`, import.meta.url), JSON.stringify(rec, null, 1) + "\n");
+  console.log(JSON.stringify(rec));
 }
 
 async function link(nonce: string) {
@@ -111,9 +135,30 @@ async function link(nonce: string) {
   } finally { transport.disconnect(); }
 }
 
+async function relay(file: string) {
+  const req = JSON.parse(readFileSync(file, "utf8")) as { book?: string; signer: Address; docHash: Hex; pqSignature: string };
+  const B = book(), { pub, chain } = await clients();
+  if (req.book && req.book.toLowerCase() !== B.toLowerCase()) throw new Error(`request is for ReceiptBook ${req.book}, not ${B}`);
+  const sig = toHex(Buffer.from(req.pqSignature, "base64"));
+  // Check before spending gas: the same verification the contract will run, against the signer's REGISTERED key.
+  const msg = await pub.readContract({ address: B, abi: ABI, functionName: "qorexMessage", args: [req.signer, req.docHash] });
+  const st = await pub.call({ to: "0x0000000000000000000000000000000000000a02", data: encodeFunctionData({ abi: parseAbi(["function pqcKeyStatus(address)"]), args: [req.signer] }) });
+  const [registered, alg, pubkey] = decodeAbiParameters([{ type: "bool" }, { type: "uint8" }, { type: "bytes" }], st.data ?? "0x");
+  if (!registered || alg !== 1) throw new Error(`${req.signer} has no registered ML-DSA-87 key`);
+  if (!pqcVerify(hexToBytes(pubkey), hexToBytes(msg), hexToBytes(sig))) throw new Error("the QoreX signature does not verify against the signer's registered key; not sending");
+  const acc = await account();
+  const w = createWalletClient({ account: privateKeyToAccount(acc.privateKey as Hex), chain, transport: http(EVM_RPC) });
+  const hash = await w.writeContract({ address: B, abi: ABI, functionName: "stampFor", args: [req.signer, req.docHash, sig] });
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  if (rc.status !== "success") throw new Error("stampFor reverted: " + hash);
+  const ev = parseEventLogs({ abi: ABI, logs: rc.logs, eventName: "Stamped" })[0];
+  console.log(JSON.stringify({ relayedBy: acc.evm, signer: req.signer, docHash: req.docHash, receiptId: ev?.args.id?.toString(), tx: hash, messageBytes: (msg.length - 2) / 2 }));
+}
+
 const [cmd, arg] = process.argv.slice(2);
 if (cmd === "stamp" && arg) await stamp(arg);
 else if (cmd === "verify" && arg) await verify(arg);
 else if (cmd === "link" && arg) await link(arg);
+else if (cmd === "relay" && arg) await relay(arg);
 else if (cmd === "deploy") await deploy();
-else { console.error("usage: receipt.ts stamp <file> | verify <file> | deploy | link <nonce>"); process.exit(2); }
+else { console.error("usage: receipt.ts stamp <file> | verify <file> | relay <request.json> | deploy | link <nonce>"); process.exit(2); }

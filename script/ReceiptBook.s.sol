@@ -10,7 +10,7 @@ contract ReceiptBookScript is Script {
     function run() external returns (ReceiptBook book) {
         uint256 deployerKey = vm.envUint("PRIVATE_KEY");
         vm.startBroadcast(deployerKey);
-        book = new ReceiptBook();
+        book = new ReceiptBook(vm.envOr("QORE_NATIVE_CHAIN_ID", string("qorechain-diana")));
         vm.stopBroadcast();
         console.log("ReceiptBook deployed at", address(book));
     }

@@ -11,13 +11,22 @@ contract ReceiptBook {
     address internal constant PQC_STATUS = address(0x0a02);
     uint8 internal constant ML_DSA_87 = 1; // QoreChain algorithm id for ML-DSA-87 (Dilithium-5)
 
+    /// How the signature was made: DIRECT = the signer's own ML-DSA-87 key over stampMessage(), sent by the signer;
+    /// QOREX = the QoreX wallet's message signature (signArbitrary) over qorexMessage(), sent by anyone (a relayer).
+    uint8 public constant DIRECT = 0;
+    uint8 public constant QOREX = 1;
+
     struct Receipt {
         address signer;
         bytes32 docHash;   // SHA-256 of the document
         bytes32 keyHash;   // keccak256 of the ML-DSA-87 public key that signed it
         uint64 blockNumber;
         uint64 time;
+        uint8 kind;        // DIRECT or QOREX
     }
+
+    /// @notice The native chain id QoreX signs messages for ("qorechain-diana" on testnet). Part of every QOREX message.
+    string public nativeChainId;
 
     Receipt[] internal receipts;
     mapping(bytes32 => uint256[]) internal byDoc;                      // docHash -> receipt ids
@@ -33,6 +42,10 @@ contract ReceiptBook {
     error AlreadyStamped(uint256 id);
     error NoSuchReceipt(uint256 id);
 
+    constructor(string memory nativeChainId_) {
+        nativeChainId = nativeChainId_;
+    }
+
     /// @notice The exact bytes an account signs with ML-DSA-87 to stamp `docHash` (domain-separated: chain, contract, signer).
     function stampMessage(address signer, bytes32 docHash) public view returns (bytes memory) {
         return abi.encodePacked("PQ-RECEIPT v1", block.chainid, address(this), signer, docHash);
@@ -41,16 +54,51 @@ contract ReceiptBook {
     /// @notice Stamp a document hash. Reverts unless `pqSig` is a valid ML-DSA-87 signature of stampMessage(msg.sender, docHash)
     ///         by the key registered for msg.sender. One receipt per (signer, document).
     function stamp(bytes32 docHash, bytes calldata pqSig) external returns (uint256 id) {
-        uint256 prior = stampedBy[docHash][msg.sender];
+        return _stamp(msg.sender, docHash, pqSig, stampMessage(msg.sender, docHash), DIRECT);
+    }
+
+    /// @notice The text the signer approves in QoreX for `docHash` (QoreX shows it before signing):
+    ///         "PQ-RECEIPT v1|<this contract>|<signer>|<docHash>", addresses and hash as lowercase 0x-hex.
+    function qorexText(address signer, bytes32 docHash) public view returns (bytes memory) {
+        return abi.encodePacked("PQ-RECEIPT v1|", _hex(abi.encodePacked(address(this))), "|", _hex(abi.encodePacked(signer)), "|",
+            _hex(abi.encodePacked(docHash)));
+    }
+
+    /// @notice The exact bytes QoreX's ML-DSA-87 key signs for qorexText(): QoreSign message-signing v1,
+    ///         "qorechain-msg-v1|" + nativeChainId + "|" + text.
+    function qorexMessage(address signer, bytes32 docHash) public view returns (bytes memory) {
+        return abi.encodePacked("qorechain-msg-v1|", nativeChainId, "|", qorexText(signer, docHash));
+    }
+
+    /// @notice Record a receipt signed in the QoreX wallet. Anyone may send it (QoreX does not send EVM transactions yet): the
+    ///         ML-DSA-87 signature binds this contract, the signer and the document, and is checked against the signer's
+    ///         REGISTERED key, so a relayer can neither forge nor redirect it.
+    function stampFor(address signer, bytes32 docHash, bytes calldata pqSig) external returns (uint256 id) {
+        return _stamp(signer, docHash, pqSig, qorexMessage(signer, docHash), QOREX);
+    }
+
+    function _stamp(address signer, bytes32 docHash, bytes calldata pqSig, bytes memory message, uint8 kind) internal returns (uint256 id) {
+        uint256 prior = stampedBy[docHash][signer];
         if (prior != 0) revert AlreadyStamped(prior - 1);
-        bytes memory pubkey = _registeredKey(msg.sender);
-        if (!_verify(pubkey, pqSig, stampMessage(msg.sender, docHash))) revert BadSignature();
+        bytes memory pubkey = _registeredKey(signer);
+        if (!_verify(pubkey, pqSig, message)) revert BadSignature();
         id = receipts.length;
         bytes32 kh = keccak256(pubkey);
-        receipts.push(Receipt(msg.sender, docHash, kh, uint64(block.number), uint64(block.timestamp)));
+        receipts.push(Receipt(signer, docHash, kh, uint64(block.number), uint64(block.timestamp), kind));
         byDoc[docHash].push(id);
-        stampedBy[docHash][msg.sender] = id + 1;
-        emit Stamped(id, msg.sender, docHash, kh, pubkey, pqSig);
+        stampedBy[docHash][signer] = id + 1;
+        emit Stamped(id, signer, docHash, kh, pubkey, pqSig);
+    }
+
+    function _hex(bytes memory b) internal pure returns (bytes memory out) {
+        bytes16 digits = "0123456789abcdef";
+        out = new bytes(2 + 2 * b.length);
+        out[0] = "0";
+        out[1] = "x";
+        for (uint256 i = 0; i < b.length; i++) {
+            out[2 + 2 * i] = digits[uint8(b[i]) >> 4];
+            out[3 + 2 * i] = digits[uint8(b[i]) & 0x0f];
+        }
     }
 
     function count() external view returns (uint256) { return receipts.length; }

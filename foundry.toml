@@ -14,3 +14,7 @@ remappings = ["forge-std/=lib/forge-std/src/"]
 [rpc_endpoints]
 qorechain = "https://evm.qore.host"
 qorechain_testnet = "https://evm-testnet.qore.host"
+
+[invariant]
+runs = 64
+depth = 64
