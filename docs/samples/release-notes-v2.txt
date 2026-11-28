@@ -1,0 +1,6 @@
+PQ Receipt v2 release notes (28 Nov 2026)
+
+- Stamp with QoreX: the wallet signs the receipt with your ML-DSA-87 key; the contract verifies it on chain (stampFor).
+- A hybrid-signed anchor transaction from QoreX for every QoreX stamp.
+- 23 Foundry tests, including fuzz and invariant tests.
+- Threat model: docs/THREAT-MODEL.md

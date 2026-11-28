@@ -66,6 +66,30 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
   const [steps, setSteps] = useState<Step[]>([]);
   const [req, setReq] = useState<Request | null>(null);
   const [busy, setBusy] = useState(false);
+  const [acct, setAcct] = useState<{ qor: string; hex: Address; keyBytes: number; registered: boolean; receipts: string[] } | null>(null);
+  const [acctErr, setAcctErr] = useState("");
+
+  // The QoreX account that signs QoreX receipts is the native-lane (qor1) account. QoreX's EVM connection uses a separate
+  // Ethereum-type address, so the post-quantum identity is read here, from the native provider.
+  async function readAccount() {
+    if (!native) return;
+    setAcctErr("");
+    try {
+      await native.enable(CHAIN_ID);
+      const qor = (await native.getKey(CHAIN_ID)).bech32Address;
+      const hex = bech32ToHex(qor);
+      const k = await pqcKey(hex);
+      const receipts: string[] = [];
+      const n = await client.readContract({ address: book, abi: BOOK_ABI, functionName: "count" });
+      for (let i = 0n; i < n; i++) {
+        const r = await client.readContract({ address: book, abi: BOOK_ABI, functionName: "receipt", args: [i] });
+        if (r.signer.toLowerCase() === hex.toLowerCase()) receipts.push("#" + i.toString());
+      }
+      setAcct({ qor, hex, keyBytes: k.keyBytes, registered: k.registered && k.alg === 1, receipts });
+    } catch (e) {
+      setAcctErr((e as Error).message);
+    }
+  }
   const native = typeof window !== "undefined" ? getQorexNative() : undefined;
 
   const set = (i: number, s: Partial<Step>) => setSteps((all) => all.map((x, j) => (j === i ? { ...x, ...s } : x)));
@@ -151,9 +175,30 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
               "Choose a file above first."
             )}
           </p>
-          <button type="button" disabled={!doc || busy} onClick={() => void run()}>
-            {busy ? "Waiting for QoreX…" : "Stamp with QoreX"}
-          </button>
+          <p className="row-buttons">
+            <button type="button" disabled={!doc || busy} onClick={() => void run()}>
+              {busy ? "Waiting for QoreX…" : "Stamp with QoreX"}
+            </button>
+            <button type="button" className="ghost" onClick={() => void readAccount()}>
+              My QoreX account
+            </button>
+          </p>
+          {acctErr && <p className="bad">{acctErr}</p>}
+          {acct && (
+            <div className="card">
+              <p>
+                <code>{acct.qor}</code> <span className="mut">= {acct.hex}</span>
+              </p>
+              <p>
+                <span className={acct.registered ? "ok" : "bad"}>
+                  {acct.registered
+                    ? `✓ ML-DSA-87 key registered (${acct.keyBytes.toLocaleString()} bytes, read from 0x0a02)`
+                    : "✗ No ML-DSA-87 key registered yet: QoreX registers it with your first transaction"}
+                </span>
+              </p>
+              <p>QoreX receipts signed by this account: {acct.receipts.length ? acct.receipts.join(", ") : "none yet"}</p>
+            </div>
+          )}
         </>
       )}
       {steps.length > 0 && (

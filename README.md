@@ -59,6 +59,21 @@ npm run receipt -- relay pq-receipt-xxxx.json  # record a request signed with Qo
 <!-- ONCHAIN:BEGIN -->
 QoreChain testnet (`qorechain-diana`, EVM chain 9800). Command-line account (`QORE_MNEMONIC`, @qorechain/sdk): `qor1g2xyx7ux2szf5n0ffafzc5jc303gprvd994pqk` = `0x428c437b8654049a4dE94f522c52588bE2808d8d`; every transaction in this table was sent by it. Look any of them up on [explore.qore.network](https://explore.qore.network) (switch the explorer to Testnet first; it opens on mainnet).
 
+**Through QoreX** (28 Nov 2026). QoreX account `qor17z6gaq6sagpljaf32up69dl9dr4wv5wepjjrvx` = `0xf0b48e8350ea03f975315703a2b7e568eae651d9`
+(QoreX browser extension 0.4.5, testnet):
+| Step | Sent by | Transaction |
+| --- | --- | --- |
+| ML-DSA-87 key registered (QoreX adds it to the account's first send, with proof of possession) | QoreX | `DB8F65314C476418FDA69C8B3AE0F46B05BC27A95EF665A18D47303B0A15D5DB` |
+| `release-notes-v2.txt` signed in QoreX (`signArbitrary`, message shown by the wallet before approval; no transaction) | QoreX | n/a |
+| Anchor: hybrid-signed (secp256k1 + ML-DSA-87) native tx, 1 uqor to self, memo `PQ-RECEIPT v1 0x5223130b…5e674a43`; QoreX reported the ML-DSA-87 layer present ("shielded") | QoreX | `76BC365EF2F7EDEC6AB53E541AF8A0D9AEF6D5038F3E6C3252193D5451FA4CA8` |
+| Receipt 0 on ReceiptBook v2 via `stampFor`, ML-DSA-87 signature verified on chain against the QoreX account's registered key | command-line account (relayer) | `0x5fb91f4b09cea3c3cd153c69b588782705efbd4db12ed92fa0365d51602e5006` |
+
+The QoreX account's test QOR came from the command-line account (`20E344CC5E9721AB3BECFA47E4EC1F6E9504DB34ED5B258DB4DAEB277B09DA4D`).
+
+**ReceiptBook v2** (`stampFor` + `stamp`): `0xc27d0f6d2600aa37f9d2f3c80e70666bc5950d8e`, block 10887733, deploy tx
+`0xcae9d28ffca847ec8087d307e4e6aa811de06ee04aaec46d0414da2f9db6f965` (command-line account). Check the QoreX receipt yourself:
+`npm run receipt -- verify release-notes-v2.txt` on the file in [docs/samples/](docs/samples/) gives `kind: qorex`, `mlDsa87Valid: true`.
+
 First ReceiptBook (v1, 27 Nov 2026; command-line stamps only):
 | Step | Transaction |
 | --- | --- |
@@ -75,7 +90,7 @@ First ReceiptBook (v1, 27 Nov 2026; command-line stamps only):
 <!-- ONCHAIN:END -->
 
 ## The web app
-Live: **https://apps.swiftbotlab.workers.dev/proof/pq-receipt/** (drop `LICENSE` from this repo on it to see receipt 1).
+Live: **https://apps.swiftbotlab.workers.dev/proof/pq-receipt/** (drop `docs/samples/release-notes-v2.txt` on it to see the QoreX receipt, or `LICENSE` for a command-line one).
 `web/` was generated with `npx create-qorechain-dapp web -t viem-wagmi` (Vite + React + wagmi + RainbowKit with
 `@qorechain/qorex-rainbowkit`) and keeps the template's structure. It checks any file (every receipt, each ML-DSA-87 signature verified
 again in the browser), stamps with QoreX (above), and, connected to QoreX, shows your account's registered key and its receipts.

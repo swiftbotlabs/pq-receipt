@@ -321,13 +321,16 @@ function MyAccount({ books }: { books: Address[] }) {
             ) : key.data?.registered ? (
               <Mark ok text={`ML-DSA-87 key registered (${key.data.keyBytes.toLocaleString()} bytes, read from 0x0a02)`} />
             ) : (
-              <Mark ok={false} text="No post-quantum key registered for this account yet" />
+              <Mark ok={false} text="No post-quantum key registered for this EVM account (for QoreX, see My QoreX account above)" />
             )}
           </p>
           <p>Receipts signed by this account: {mine.data ? (mine.data.length ? mine.data.join(", ") : "none yet") : "…"}</p>
         </div>
       ) : (
-        <p className="mut">Connect QoreX here to see whether your account has a post-quantum key and which receipts it signed.</p>
+        <p className="mut">
+          Connect a wallet to see whether its EVM account has a post-quantum key and which receipts it signed. QoreX connects here with a
+          separate Ethereum-type account; your QoreX post-quantum account is under "My QoreX account" above.
+        </p>
       )}
     </section>
   );
