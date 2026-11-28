@@ -1,8 +1,10 @@
 {
- "receiptBook": "0xfb2e45e72502591ebda2abe66adc63a051d5a2f3",
- "block": "10853951",
- "deployTx": "0x4cb3231037ecf2800b236a05f81547da0859af92ea37a1ae27ad4f1fcb930164",
+ "receiptBook": "0xc27d0f6d2600aa37f9d2f3c80e70666bc5950d8e",
+ "block": "10887733",
+ "deployTx": "0xcae9d28ffca847ec8087d307e4e6aa811de06ee04aaec46d0414da2f9db6f965",
  "deployer": "0x428c437b8654049a4dE94f522c52588bE2808d8d",
  "nativeChainId": "qorechain-diana",
- "previous": []
+ "previous": [
+  "0xfb2e45e72502591ebda2abe66adc63a051d5a2f3"
+ ]
 }
