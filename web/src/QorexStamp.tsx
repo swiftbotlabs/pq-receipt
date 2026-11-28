@@ -1,7 +1,9 @@
 import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { QOREX_DOWNLOAD_URLS, getQorexNative, hasCapability } from "@qorechain/qorex-types";
 import { useState } from "react";
-import { hexToBytes, type Address, type Hex } from "viem";
+import { classifyEvmWindowRejection } from "@qorechain/evm";
+import { useAccount, useWriteContract } from "wagmi";
+import { hexToBytes, toHex, type Address, type Hex } from "viem";
 import { b64, bech32ToHex, msgSend, unb64 } from "./lib.js";
 import { BOOK_ABI, client, pqcKey } from "./App.js";
 
@@ -48,6 +50,11 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
     }
   }
   const native = typeof window !== "undefined" ? getQorexNative() : undefined;
+  // No-relayer path: whoever holds the signed request can record it from their own EVM wallet (MetaMask or any injected wallet;
+  // QoreX itself does not send EVM transactions yet). QoreChain requires that account to have a registered ML-DSA-87 key and an
+  // open EVM window; the contract does not care who sends, only that the QoreX signature verifies against the SIGNER's key.
+  const { isConnected, connector } = useAccount();
+  const rec = useWriteContract();
 
   const set = (i: number, s: Partial<Step>) => setSteps((all) => all.map((x, j) => (j === i ? { ...x, ...s } : x)));
 
@@ -179,6 +186,36 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
             </button>
           </p>
           <pre>npm run receipt -- relay {`pq-receipt-${req.docHash.slice(2, 10)}.json`}</pre>
+          <p className="mut">Or record it yourself, with no relayer, from an EVM wallet connected under "Your account (EVM)" below.</p>
+          <p>
+            <button
+              type="button"
+              disabled={!isConnected || connector?.id === "qorex" || rec.isPending}
+              onClick={() =>
+                rec.writeContract({ address: req.book, abi: BOOK_ABI, functionName: "stampFor", args: [req.signer, req.docHash, toHex(unb64(req.pqSignature))] })
+              }
+            >
+              {rec.isPending ? "Waiting for your wallet…" : "Record it from my EVM wallet"}
+            </button>
+          </p>
+          {connector?.id === "qorex" && <p className="mut">QoreX cannot send EVM transactions yet: connect MetaMask or another EVM wallet for this.</p>}
+          {rec.data && (
+            <p className="ok">
+              Sent: <code>{rec.data}</code>. Check the file above in a few seconds.
+            </p>
+          )}
+          {rec.error && (
+            <p className="bad">
+              {(() => {
+                const k = classifyEvmWindowRejection(rec.error);
+                return k === "no-pqc-key"
+                  ? "Your EVM account has no registered ML-DSA-87 key: QoreChain requires one before it accepts EVM transactions."
+                  : k === "no-window" || k === "exhausted"
+                    ? "Your EVM account has no open EVM window: open one (QoreX or the Dashboard), then try again."
+                    : rec.error.message.split("\n")[0];
+              })()}
+            </p>
+          )}
         </div>
       )}
     </section>

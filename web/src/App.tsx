@@ -41,6 +41,7 @@ const abi = parseAbi([
   "function count() view returns (uint256)",
   "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time, uint8 kind))",
   "function qorexMessage(address signer, bytes32 docHash) view returns (bytes)",
+  "function stampFor(address signer, bytes32 docHash, bytes pqSig) returns (uint256)",
   "function qorexText(address signer, bytes32 docHash) view returns (bytes)",
   "function receiptsFor(bytes32 docHash) view returns (uint256[])",
   "function keyCurrent(uint256 id) view returns (bool)",

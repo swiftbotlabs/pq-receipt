@@ -25,6 +25,9 @@ There are two ways to sign a receipt; both end in the same on-chain check.
    registered key, and verifies the signature with `0x…0a01`. QoreX does not send EVM transactions yet, so any account can relay the signed
    request (`npm run receipt -- relay <file>.json`): the signature binds the contract, the signer and the document, so a relayer can't change
    or redirect it.
+   No relayer of ours is needed: the page's "Record it from my EVM wallet" sends `stampFor` from any EVM wallet you connect (MetaMask or
+   similar; QoreChain requires that account to have a registered ML-DSA-87 key and an open EVM window). That button has not been used
+   with a real wallet yet; the QoreX receipt on testnet was relayed with the CLI.
 
 **From the command line, with your own key** (`scripts/receipt.ts`):
 1. `npm run receipt -- stamp invoice.pdf` hashes the file, signs `"PQ-RECEIPT v1" ‖ chainId ‖ contract ‖ signer ‖ docHash` with the
