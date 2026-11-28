@@ -11,7 +11,7 @@
     "window": "tsx --env-file=.env scripts/window.ts",
     "typecheck": "tsc --noEmit",
     "deploy:testnet": "forge script script/ReceiptBook.s.sol --rpc-url qorechain_testnet --broadcast",
-    "receipt": "tsx --env-file=.env scripts/receipt.ts",
+    "receipt": "tsx scripts/receipt.ts",
     "live-check": "node scripts/live-check.mjs"
   },
   "dependencies": {

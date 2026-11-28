@@ -1,0 +1,24 @@
+name: "PQ Receipt check"
+description: "Fail the job unless a file (e.g. a release artifact) has a valid ML-DSA-87 receipt on QoreChain, from the signer you expect."
+branding: { icon: "shield", color: "blue" }
+inputs:
+  file:
+    description: "Path of the file to check (its SHA-256 is looked up in ReceiptBook)."
+    required: true
+  signer:
+    description: "Expected signer(s): 0x address, comma-separated. Empty = any valid receipt."
+    required: false
+    default: ""
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: "22" }
+    - shell: bash
+      run: npm ci --prefix "$GITHUB_ACTION_PATH" --no-audit --no-fund
+    - shell: bash
+      env:
+        EXPECT_SIGNER: ${{ inputs.signer }}
+        PQ_FILE: ${{ inputs.file }}
+      # read-only: public EVM RPC, no key, no secrets; our testnet deployments come from deployments/testnet.json
+      run: npx --prefix "$GITHUB_ACTION_PATH" tsx "$GITHUB_ACTION_PATH/scripts/receipt.ts" verify "$PQ_FILE"

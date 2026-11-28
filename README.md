@@ -40,6 +40,24 @@ its own accounts.
 
 Why the design is safe, and what it does not protect: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
+## Check a release in CI
+`action.yml` makes a CI job fail unless a file carries a valid receipt from the signer you expect: sign the release once in QoreX, and
+a tampered artifact, a receipt from someone else or a revoked key stops the release. Read-only, no secrets. Usage: [docs/CI.md](docs/CI.md).
+
+## What is different
+- **Anyone can re-check a receipt from the chain alone.** The `Stamped` event carries the public key and the signature; the CLI and the
+  page re-verify ML-DSA-87 themselves (the page with a one-bit-flip control that must fail), instead of trusting a stored "valid" flag.
+- **QoreX signs, the contract verifies.** The wallet's ML-DSA-87 message signature is checked on chain against the registered key, so the
+  relay is open to anyone and can't forge or redirect a stamp.
+- **Key rotation stays visible.** Each receipt keeps the hash of the key that signed it; `keyCurrent` shows when that key is no longer
+  the signer's.
+- **A release gate**, not only a notary: the CI action above.
+
+## Security in short
+Forgery needs the signer's ML-DSA-87 key (checked on chain against the registered key); replay across accounts, contracts, networks,
+files or the two signing paths fails because the message binds them all; a dead precompile fails closed. Each threat and its test:
+[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+
 ## Run it
 Node 20+, Foundry.
 ```bash
@@ -48,6 +66,7 @@ forge test                                   # 23 tests: 19 unit (both stamping 
 npm run live-check                           # read-only: a real ML-DSA-87 signature over the receipt message verifies on the
                                              # LIVE testnet precompile 0x0a01, and fails when one byte changes
 npm run receipt -- verify LICENSE            # read-only, no .env needed: our testnet deployments are in deployments/testnet.json
+EXPECT_SIGNER=0xf0b48e8350ea03f975315703a2b7e568eae651d9 npm run receipt -- verify docs/samples/release-notes-v2.txt  # the CI check
 cp .env.example .env                         # QORE_MNEMONIC of a testnet account with faucet QOR
 npm run window register && npm run window open   # register the ML-DSA-87 key; open the EVM window (a hybrid-signed tx)
 forge build && npm run receipt -- deploy     # deploys ReceiptBook and records it in deployments/<network>.json
@@ -95,6 +114,9 @@ Live: **https://apps.swiftbotlab.workers.dev/proof/pq-receipt/** (drop `docs/sam
 `@qorechain/qorex-rainbowkit`) and keeps the template's structure. It checks any file (every receipt, each ML-DSA-87 signature verified
 again in the browser), stamps with QoreX (above), and, connected to QoreX, shows your account's registered key and its receipts.
 `cd web && npm ci && npm run dev`. Details in [web/README.md](web/README.md).
+
+## When it was built
+During the fest: the first commit is 27 Nov 2026 (`git log`), after the 4 Nov start; nothing was copied from earlier projects.
 
 ## Limits
 Testnet only. A receipt proves that the registered key signed the document hash; it says nothing about the document's contents being true.

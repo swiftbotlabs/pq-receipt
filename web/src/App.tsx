@@ -2,7 +2,7 @@ import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { qorechainTestnet } from "@qorechain/evm";
 import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createPublicClient,
   decodeAbiParameters,
@@ -52,7 +52,32 @@ const V1_RECEIPT = parseAbi([
 export { abi as BOOK_ABI };
 
 // Reads go straight to the public EVM RPC (it sends CORS headers); no wallet is needed to check a receipt.
-export const client = createPublicClient({ chain: qorechainTestnet, transport: http() });
+// The public RPC sometimes leaves a request hanging: every request gets a short timeout and retries, and concurrent calls go out
+// as one JSON-RPC batch.
+export const client = createPublicClient({
+  chain: qorechainTestnet,
+  transport: http(undefined, { timeout: 8_000, retryCount: 3, retryDelay: 300, batch: { wait: 20 } }),
+});
+
+/** Shown when a chain read takes long: what is happening, and a way to try again. */
+function SlowNote({ fetching, retry }: { fetching: boolean; retry: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!fetching) return;
+    const t = setTimeout(() => setSlow(true), 12_000);
+    return () => clearTimeout(t);
+  }, [fetching]);
+  if (!fetching || !slow) return null;
+  return (
+    <p className="mut">
+      The public testnet RPC is slow right now; the page keeps retrying.{" "}
+      <button type="button" className="ghost" onClick={retry}>
+        Try again now
+      </button>
+    </p>
+  );
+}
 
 type Checked = {
   book: Address;
@@ -203,12 +228,13 @@ function Checker({ books, doc, setDoc }: { books: Address[]; doc: Doc | null; se
     queryKey: ["doc", doc?.hash, books.join()],
     enabled: !!doc,
     queryFn: async () => {
-      const all: Checked[] = [];
-      for (const b of books) {
-        const ids = await client.readContract({ address: b, abi, functionName: "receiptsFor", args: [doc!.hash] });
-        all.push(...(await Promise.all(ids.map((id) => checkReceipt(b, id)))));
-      }
-      return all;
+      const perBook = await Promise.all(
+        books.map(async (b) => {
+          const ids = await client.readContract({ address: b, abi, functionName: "receiptsFor", args: [doc!.hash] });
+          return Promise.all(ids.map((id) => checkReceipt(b, id)));
+        }),
+      );
+      return perBook.flat();
     },
   });
   const onFile = async (f?: File | null) => {
@@ -250,7 +276,15 @@ function Checker({ books, doc, setDoc }: { books: Address[]; doc: Doc | null; se
         </p>
       )}
       {q.isFetching && <p>Reading the chain and re-verifying…</p>}
-      {q.error && <p className="bad">Could not read the chain: {(q.error as Error).message}</p>}
+      <SlowNote fetching={q.isFetching} retry={() => void q.refetch({ cancelRefetch: true })} />
+      {q.error && !q.isFetching && (
+        <p className="bad">
+          Could not read the chain: {(q.error as Error).message.split("\n")[0]}{" "}
+          <button type="button" className="ghost" onClick={() => void q.refetch()}>
+            Try again
+          </button>
+        </p>
+      )}
       {q.data && !q.isFetching && q.data.length === 0 && (
         <div className="card">
           <b>No receipt for this exact file.</b> Nobody stamped it, or it changed since: one changed byte gives a different hash.
@@ -265,13 +299,16 @@ function Recent({ books }: { books: Address[] }) {
   const q = useQuery({
     queryKey: ["recent", books.join()],
     queryFn: async () => {
-      let total = 0n;
-      const list: Checked[] = [];
-      for (const b of books) {
-        const n = await client.readContract({ address: b, abi, functionName: "count" });
-        total += n;
-        for (let i = n - 1n; i >= 0n && list.length < 6; i--) list.push(await checkReceipt(b, i));
-      }
+      const perBook = await Promise.all(
+        books.map(async (b) => {
+          const n = await client.readContract({ address: b, abi, functionName: "count" });
+          const ids: bigint[] = [];
+          for (let i = n - 1n; i >= 0n && ids.length < 6; i--) ids.push(i);
+          return { n, list: await Promise.all(ids.map((i) => checkReceipt(b, i))) };
+        }),
+      );
+      const total = perBook.reduce((t, x) => t + x.n, 0n);
+      const list = perBook.flatMap((x) => x.list).slice(0, 6);
       return { total, list };
     },
   });
@@ -281,6 +318,7 @@ function Recent({ books }: { books: Address[] }) {
         Latest receipts {q.data && <span className="mut">({q.data.total.toString()} in total)</span>}
       </h2>
       {q.isLoading && <p>Loading and re-verifying…</p>}
+      <SlowNote fetching={q.isFetching} retry={() => void q.refetch({ cancelRefetch: true })} />
       {q.error && <p className="bad">Could not read the chain: {(q.error as Error).message}</p>}
       {q.data?.list.map((c) => <ReceiptCard key={c.book + c.id.toString()} c={c} />)}
     </section>

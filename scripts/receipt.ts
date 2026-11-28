@@ -14,6 +14,8 @@
  * Stamping is an EVM tx: the account needs a registered ML-DSA-87 key and an open EVM window (npm run window register / open).
  */
 import { readFileSync, writeFileSync } from "node:fs";
+// .env is optional: `verify` needs no settings at all; stamping, relaying and deploying read QORE_MNEMONIC from it.
+try { process.loadEnvFile(".env"); } catch {}
 import { createHash } from "node:crypto";
 import { StargateClient } from "@cosmjs/stargate";
 import { EthNativeSigner, deriveUnifiedAccount, getNetwork, pqcSign, pqcVerify } from "@qorechain/sdk";
@@ -102,6 +104,12 @@ async function verify(file: string) {
   }
   console.log(JSON.stringify({ file, docHash, receipts: out }, null, 1));
   if (!out.length || out.some((x: any) => !x.mlDsa87Valid || !x.keyHashMatches)) process.exit(1);
+  // CI use: EXPECT_SIGNER=0x... (or a comma-separated list) passes only if one of them signed this exact file with a key it still uses.
+  const want = (process.env.EXPECT_SIGNER ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (want.length && !out.some((x: any) => want.includes(String(x.signer).toLowerCase()) && x.mlDsa87Valid && x.keyStillCurrent)) {
+    console.error(`no valid receipt from ${want.join(", ")} with a key still in use`);
+    process.exit(1);
+  }
 }
 
 async function deploy() {

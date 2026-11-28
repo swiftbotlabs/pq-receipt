@@ -4,6 +4,9 @@ What a receipt claims: **the account `signer` approved the file with SHA-256 `do
 account on QoreChain at the time, and the chain checked that signature before storing it.** Nothing more: not that the file's contents are
 true, and not who controls the account off chain.
 
+**In short:** forging a receipt needs the signer's ML-DSA-87 key; every signature is bound to one contract, signer, network and file;
+relayers can't change what they relay; failures fail closed; and anyone can re-verify everything from the chain alone.
+
 | Threat | What stops it | Test / check |
 | --- | --- | --- |
 | A quantum attacker who recovers the account's secp256k1 key forges a receipt | Every receipt needs an ML-DSA-87 signature verified on chain (`0x…0a01`) against the REGISTERED key (`0x…0a02`); the classical key alone can't produce one. The EVM transaction itself also needs the account's EVM window, opened by a hybrid-signed tx. | `test_bad_signature_reverts`, `testFuzz_any_bit_flip_in_the_signature_is_refused`, `npm run live-check` (real precompile) |
