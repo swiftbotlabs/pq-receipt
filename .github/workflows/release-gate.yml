@@ -1,0 +1,62 @@
+# Runs the PQ Receipt release gate (action.yml in this repo) on GitHub-hosted runners, plus the contract tests.
+# Every job is read-only: public testnet RPC, no keys, no secrets.
+name: release-gate
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  passes-for-the-real-signer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          file: docs/samples/release-notes-v2.txt
+          signer: "0xf0b48e8350ea03f975315703a2b7e568eae651d9" # the QoreX account that signed it
+
+  blocks-a-wrong-signer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        uses: ./
+        continue-on-error: true
+        with:
+          file: docs/samples/release-notes-v2.txt
+          signer: "0x428c437b8654049a4dE94f522c52588bE2808d8d" # a real account that did NOT sign this file
+      - name: the gate must have failed
+        run: test "${{ steps.gate.outcome }}" = "failure"
+
+  blocks-a-tampered-file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: change one byte of the release file
+        run: printf ' ' >> docs/samples/release-notes-v2.txt
+      - id: gate
+        uses: ./
+        continue-on-error: true
+        with:
+          file: docs/samples/release-notes-v2.txt
+          signer: "0xf0b48e8350ea03f975315703a2b7e568eae651d9"
+      - name: the gate must have failed
+        run: test "${{ steps.gate.outcome }}" = "failure"
+
+  contract-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test -vv
+
+  verifier-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:ts

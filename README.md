@@ -43,6 +43,9 @@ Why the design is safe, and what it does not protect: [docs/THREAT-MODEL.md](doc
 ## Check a release in CI
 `action.yml` makes a CI job fail unless a file carries a valid receipt from the signer you expect: sign the release once in QoreX, and
 a tampered artifact, a receipt from someone else or a revoked key stops the release. Read-only, no secrets. Usage: [docs/CI.md](docs/CI.md).
+This repository runs it on every push ([.github/workflows/release-gate.yml](.github/workflows/release-gate.yml)): one job must pass
+for the real signer, one must be blocked for a wrong signer, one must be blocked for a file with one byte changed, plus the Foundry and
+verifier tests.
 
 ## What is different
 - **Anyone can re-check a receipt from the chain alone.** The `Stamped` event carries the public key and the signature; the CLI and the
@@ -62,7 +65,8 @@ files or the two signing paths fails because the message binds them all; a dead 
 Node 20+, Foundry.
 ```bash
 npm install
-forge test                                   # 23 tests: 19 unit (both stamping paths), 3 fuzz, 1 invariant; precompiles are mocks
+forge test                                   # 44 unit + fuzz tests and 6 invariants (one invariant campaign); precompiles are mocks
+npm run test:ts                              # 40 offline verifier tests on two real testnet receipts (page + CLI checks)
 npm run live-check                           # read-only: a real ML-DSA-87 signature over the receipt message verifies on the
                                              # LIVE testnet precompile 0x0a01, and fails when one byte changes
 npm run receipt -- verify LICENSE            # read-only, no .env needed: our testnet deployments are in deployments/testnet.json
@@ -109,7 +113,9 @@ First ReceiptBook (v1, 27 Nov 2026; command-line stamps only):
 <!-- ONCHAIN:END -->
 
 ## The web app
-Live: **https://apps.swiftbotlab.workers.dev/proof/pq-receipt/** (drop `docs/samples/release-notes-v2.txt` on it to see the QoreX receipt, or `LICENSE` for a command-line one).
+Live: **https://apps.swiftbotlab.workers.dev/proof/pq-receipt/**. It opens with `docs/samples/release-notes-v2.txt` (signed in QoreX) already
+checked, so you see a verified receipt with no wallet and no clicks; drop any file to check it, e.g. `LICENSE` for a command-line receipt.
+`?hash=0x...` opens any other file's receipts.
 `web/` was generated with `npx create-qorechain-dapp web -t viem-wagmi` (Vite + React + wagmi + RainbowKit with
 `@qorechain/qorex-rainbowkit`) and keeps the template's structure. It checks any file (every receipt, each ML-DSA-87 signature verified
 again in the browser), stamps with QoreX (above), and, connected to QoreX, shows your account's registered key and its receipts.

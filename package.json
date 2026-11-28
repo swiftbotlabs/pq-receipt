@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "deploy:testnet": "forge script script/ReceiptBook.s.sol --rpc-url qorechain_testnet --broadcast",
     "receipt": "tsx scripts/receipt.ts",
-    "live-check": "node scripts/live-check.mjs"
+    "live-check": "node scripts/live-check.mjs",
+    "test:ts": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@cosmjs/stargate": "^0.39.0",
@@ -20,7 +21,9 @@
     "@qorechain/sdk": "^0.14.0"
   },
   "devDependencies": {
+    "@noble/post-quantum": "0.7.1",
     "@types/node": "^22.7.5",
+    "cosmjs-types": "^0.11.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.3",
     "viem": "^2.0.0"

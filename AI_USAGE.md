@@ -48,7 +48,10 @@ Every design decision, why it was taken, and how it was checked. Times are UTC; 
 | 9 | 28 Nov | `verify` reads each event from its receipt's own block | The public RPC refuses log ranges over 10,000 blocks | `verify LICENSE` with no settings |
 | 10 | 28 Nov | QoreX stamping via `signArbitrary` + `stampFor`, plus a QoreX hybrid-signed anchor tx | QoreX signs messages with ML-DSA-87 but does not send EVM transactions yet; the fest asks for the hybrid-signed tx through QoreX | QoreSign format read from `@qorechain/qoresign` (`messagePqSignBytes`) and matched in `test_qorex_message_is_the_qoresign_format` |
 | 11 | 28 Nov | Relayer-safe `stampFor`: signature bound to signer + document; one receipt per signer and document across both paths | A relayer must not be able to redirect or duplicate a stamp | `test_relayer_cannot_redirect…`, `test_one_receipt_per_signer_and_document_across_both_paths` |
-| 12 | 28 Nov | Fuzz + invariant tests | Unit tests only cover cases we thought of | 3 fuzz tests, invariant over random stamp / relay / key-rotation sequences |
+| 12 | 28 Nov | Fuzz + invariant tests | Unit tests only cover cases we thought of | 7 fuzz tests; 6 invariants over random stamp / relay / corrupt-signature / key-rotation sequences |
+| 13 | 28 Nov | A CI release gate, run on GitHub's own runners with jobs that must fail | A gate is only proven if it blocks something | release-gate workflow: wrong signer and one-byte change blocked |
+| 14 | 28 Nov | Offline verifier tests on two real receipts | The page and the CLI rebuild the signed bytes themselves; they must match the contract byte for byte | `npm run test:ts` (40 tests) |
+| 15 | 28 Nov | The page opens with the sample receipt already checked | A visitor without QoreX should see a verified receipt with zero clicks | page loads the sample (about 3 s) |
 
 ## Who ran each step
 - Code, tests and docs: written by the AI coding agent, reviewed by its own test runs and the checks above.
@@ -59,6 +62,9 @@ Every design decision, why it was taken, and how it was checked. Times are UTC; 
 - QoreX steps (wallet, key registration in QoreX, the QoreX stamp and its anchor transaction): done in the QoreX wallet by our operator.
 
 ## Checks that do not depend on trusting the AI
-- `forge test`: 23 tests (19 unit, 3 fuzz, 1 invariant).
+- `forge test`: 44 unit + fuzz tests and 6 invariants.
+- `npm run test:ts`: 40 offline verifier tests on real testnet receipts (the page's and the CLI's message builders equal the contract's
+  bytes; bit flips, wrong signer / contract / network fail; qor1 checksum; the QoreX anchor message equals cosmjs's encoding).
+- CI on GitHub-hosted runners: `.github/workflows/release-gate.yml`.
 - `npm run live-check`: the real precompile, not a mock.
 - `npm run receipt -- verify <file>`: re-verifies every receipt's ML-DSA-87 signature locally from the chain's event data.

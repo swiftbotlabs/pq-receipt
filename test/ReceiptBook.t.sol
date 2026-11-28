@@ -15,6 +15,9 @@ contract MockStatus {
         return (keys[a].length > 0, alg[a], keys[a], true);
     }
 }
+contract MockShortStatus {
+    fallback() external { assembly { mstore(0, 1) return(0, 32) } } // answers with 32 bytes: too short to be a key status
+}
 contract MockVerify {
     function pqcVerify(bytes calldata pubkey, bytes calldata sig, bytes calldata message) external pure returns (bool) {
         return sig.length == 32 && bytes32(sig) == keccak256(abi.encodePacked(pubkey, message));
@@ -218,6 +221,177 @@ contract ReceiptBookTest is Test {
         book.stampFor(alice, other, s);
     }
 
+    // ---- more edge cases ----
+
+    function test_native_chain_id_is_stored() public view {
+        assertEq(book.nativeChainId(), "qorechain-diana");
+    }
+
+    function test_qorex_text_is_human_readable() public view {
+        string memory t = string(book.qorexText(alice, doc));
+        assertEq(t, string.concat("PQ-RECEIPT v1|", vm.toLowercase(vm.toString(address(book))), "|", vm.toLowercase(vm.toString(alice)), "|", vm.toString(doc)));
+    }
+
+    function test_direct_stamp_records_kind_direct() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        uint256 id = book.stamp(doc, s);
+        assertEq(book.receipt(id).kind, book.DIRECT());
+    }
+
+    function test_relayer_is_not_recorded_as_signer() public {
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.prank(bob);
+        uint256 id = book.stampFor(alice, doc, s);
+        assertEq(book.receipt(id).signer, alice);
+        assertTrue(book.receipt(id).signer != bob);
+    }
+
+    function test_stampFor_without_registered_key_reverts() public {
+        bytes memory s = qsig(keyB, bob, doc);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.NoPqcKey.selector, bob));
+        book.stampFor(bob, doc, s);
+    }
+
+    function test_stampFor_with_wrong_algorithm_reverts() public {
+        status.set(bob, keyB, 2);
+        bytes memory s = qsig(keyB, bob, doc);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.WrongAlgorithm.selector, uint8(2)));
+        book.stampFor(bob, doc, s);
+    }
+
+    function test_empty_signature_reverts() public {
+        vm.prank(alice);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stamp(doc, "");
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stampFor(alice, doc, "");
+    }
+
+    function test_dead_verify_precompile_fails_closed() public {
+        vm.etch(address(0x0a01), hex"");
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.PrecompileFailed.selector, address(0x0a01)));
+        book.stampFor(alice, doc, s);
+    }
+
+    function test_short_key_status_answer_fails_closed() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.etch(address(0x0a02), address(new MockShortStatus()).code);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.PrecompileFailed.selector, address(0x0a02)));
+        book.stamp(doc, s);
+    }
+
+    function test_keyCurrent_false_after_key_removed() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        uint256 id = book.stamp(doc, s);
+        status.set(alice, "", 0);
+        assertFalse(book.keyCurrent(id));
+    }
+
+    function test_keyCurrent_false_after_algorithm_change() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        uint256 id = book.stamp(doc, s);
+        status.set(alice, keyA, 2); // same bytes, now registered as ML-KEM
+        assertFalse(book.keyCurrent(id));
+    }
+
+    function test_keyCurrent_false_when_status_precompile_dies() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        uint256 id = book.stamp(doc, s);
+        vm.etch(address(0x0a02), hex"");
+        assertFalse(book.keyCurrent(id));
+    }
+
+    function test_keyCurrent_of_missing_receipt_reverts() public {
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.NoSuchReceipt.selector, uint256(0)));
+        book.keyCurrent(0);
+    }
+
+    function test_restamp_after_rotation_still_refused() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        book.stamp(doc, s);
+        status.set(alice, hex"cc01", 1);
+        bytes memory s2 = sigFor(hex"cc01", alice, doc);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.AlreadyStamped.selector, uint256(0)));
+        book.stamp(doc, s2);
+    }
+
+    function test_receipts_for_unknown_document_is_empty() public view {
+        assertEq(book.receiptsFor(sha256("never stamped")).length, 0);
+        assertEq(book.count(), 0);
+    }
+
+    function test_ids_are_sequential_across_documents_and_paths() public {
+        bytes32 d2 = sha256("second");
+        bytes memory s1 = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        assertEq(book.stamp(doc, s1), 0);
+        assertEq(book.stampFor(alice, d2, qsig(keyA, alice, d2)), 1);
+        assertEq(book.count(), 2);
+        assertEq(book.receiptsFor(d2)[0], 1);
+    }
+
+    function test_qorex_stamp_emits_event_with_signer_key_and_signature() public {
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.expectEmit(true, true, true, true);
+        emit ReceiptBook.Stamped(0, alice, doc, keccak256(keyA), keyA, s);
+        vm.prank(bob);
+        book.stampFor(alice, doc, s);
+    }
+
+    function test_time_and_block_are_recorded() public {
+        vm.roll(12345);
+        vm.warp(1_790_000_000);
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        uint256 id = book.stamp(doc, s);
+        assertEq(book.receipt(id).blockNumber, 12345);
+        assertEq(book.receipt(id).time, 1_790_000_000);
+    }
+
+    // ---- more fuzz ----
+
+    /// Whoever relays, the receipt names the signer, never the relayer.
+    function testFuzz_any_relayer(address relayer) public {
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.prank(relayer);
+        uint256 id = book.stampFor(alice, doc, s);
+        assertEq(book.receipt(id).signer, alice);
+    }
+
+    /// A QoreX signature never works for any other signer.
+    function testFuzz_qorex_signature_bound_to_its_signer(address other) public {
+        vm.assume(other != alice);
+        status.set(other, keyA, 1);
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.stampFor(other, doc, s);
+    }
+
+    /// After any rotation to a different key, keyCurrent turns false and the receipt still names the old key.
+    function testFuzz_rotation_to_any_other_key(bytes calldata newKey) public {
+        vm.assume(newKey.length > 0 && keccak256(newKey) != keccak256(keyA));
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        uint256 id = book.stamp(doc, s);
+        status.set(alice, newKey, 1);
+        assertFalse(book.keyCurrent(id));
+        assertEq(book.receipt(id).keyHash, keccak256(keyA));
+    }
+
+    /// The QoreX text always has the same shape: fixed prefix, 3 hex fields, fixed length.
+    function testFuzz_qorex_text_shape(address who, bytes32 d) public view {
+        bytes memory t = book.qorexText(who, d);
+        assertEq(t.length, 14 + 42 + 1 + 42 + 1 + 66);
+    }
+
     function test_dead_precompile_fails_closed() public {
         vm.etch(address(0x0a02), hex"");
         bytes memory s = sigFor(keyA, alice, doc);
@@ -252,6 +426,7 @@ contract Handler is Test {
     mapping(address => bytes) public keyAt;      // current key per user
     mapping(bytes32 => bool) public everRegistered; // keccak(user, keyHash) seen as a registration
     bytes32[] public docs;
+    uint256 public corruptAccepted;
 
     constructor(ReceiptBook b, MockStatus st) {
         book = b; status = st;
@@ -273,7 +448,7 @@ contract Handler is Test {
         address a = users[u % 3];
         bytes memory s = abi.encodePacked(keccak256(abi.encodePacked(keyAt[a], book.qorexMessage(a, d))));
         if (corrupt) s[0] ^= 0x01;
-        try book.stampFor(a, d, s) { docs.push(d); } catch {}
+        try book.stampFor(a, d, s) { docs.push(d); if (corrupt) corruptAccepted++; } catch {}
     }
     function docCount() external view returns (uint256) { return docs.length; }
 }
@@ -301,5 +476,45 @@ contract ReceiptBookInvariantTest is Test {
             for (uint256 j; j < ids.length; j++) if (ids[j] == i) found = true;
             assertTrue(found);
         }
+    }
+
+    function invariant_ids_are_dense() public {
+        uint256 n = book.count();
+        if (n > 0) book.receipt(n - 1);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.NoSuchReceipt.selector, n));
+        book.receipt(n);
+    }
+
+    function invariant_one_receipt_per_signer_and_document() public view {
+        uint256 n = book.count();
+        for (uint256 i; i < n; i++) {
+            ReceiptBook.Receipt memory a = book.receipt(i);
+            for (uint256 j = i + 1; j < n; j++) {
+                ReceiptBook.Receipt memory b = book.receipt(j);
+                assertFalse(a.signer == b.signer && a.docHash == b.docHash);
+            }
+        }
+    }
+
+    function invariant_kind_is_direct_or_qorex() public view {
+        uint256 n = book.count();
+        for (uint256 i; i < n; i++) assertLe(book.receipt(i).kind, 1);
+    }
+
+    function invariant_document_index_covers_every_receipt_once() public view {
+        uint256 n = book.count();
+        uint256 nIndexed;
+        for (uint256 d; d < h.docCount(); d++) {
+            bytes32 doc = h.docs(d);
+            bool seen;
+            for (uint256 e; e < d; e++) if (h.docs(e) == doc) seen = true;
+            if (!seen) nIndexed += book.receiptsFor(doc).length;
+        }
+        assertEq(nIndexed, n);
+    }
+
+    function invariant_corrupted_signatures_never_stored() public view {
+        assertEq(book.count(), h.docCount()); // the handler only counts successful stamps; corrupt ones must all have reverted
+        assertEq(h.corruptAccepted(), 0);
     }
 }

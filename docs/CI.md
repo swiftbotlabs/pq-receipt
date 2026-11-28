@@ -20,4 +20,5 @@ What the step runs, so you can run it by hand:
 EXPECT_SIGNER=0xf0b48e8350ea03f975315703a2b7e568eae651d9 npm run receipt -- verify docs/samples/release-notes-v2.txt   # passes
 EXPECT_SIGNER=0x428c437b8654049a4dE94f522c52588bE2808d8d npm run receipt -- verify docs/samples/release-notes-v2.txt   # fails: wrong signer
 ```
-We tested those commands; the action file itself has not run on a GitHub-hosted runner yet.
+This repository runs the action on GitHub-hosted runners on every push: `.github/workflows/release-gate.yml` (one job that must pass,
+two that must be blocked: wrong signer, one changed byte).

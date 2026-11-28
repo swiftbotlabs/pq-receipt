@@ -19,6 +19,7 @@ import {
 } from "viem";
 import { useAccount } from "wagmi";
 import { QorexStamp } from "./QorexStamp.js";
+import { directMessage } from "./lib.js";
 
 /** Our ReceiptBook deployments on QoreChain testnet (chain 9800), newest first. books.json next to the page (written at deploy
  *  time) overrides this list; the first entry is the one new stamps go to. */
@@ -118,12 +119,7 @@ async function checkReceipt(book: Address, id: bigint): Promise<Checked> {
   const message =
     r.kind === 1
       ? hexToBytes(await client.readContract({ address: book, abi, functionName: "qorexMessage", args: [r.signer, r.docHash] }))
-      : hexToBytes(
-          encodePacked(
-            ["string", "uint256", "address", "address", "bytes32"],
-            ["PQ-RECEIPT v1", BigInt(await client.getChainId()), book, r.signer, r.docHash],
-          ),
-        );
+      : hexToBytes(directMessage(BigInt(await client.getChainId()), book, r.signer, r.docHash));
   const pk = hexToBytes(ev.args.pubkey);
   const sig = hexToBytes(ev.args.signature);
   const tampered = message.slice();
@@ -171,7 +167,12 @@ function ReceiptCard({ c }: { c: Checked }) {
       <div className="row">
         <b>
           Receipt #{c.id.toString()}
-          {c.kind === "qorex" && <span className="pill">QoreX</span>}
+          {c.kind === "qorex" && (
+            <>
+              {" "}
+              <span className="pill">QoreX</span>
+            </>
+          )}
         </b>
         <span className="mut">
           {when(c.time)} · block {c.blockNumber.toString()}
@@ -374,8 +375,18 @@ function MyAccount({ books }: { books: Address[] }) {
   );
 }
 
+// Opens with a result already on screen: the sample release file from the repository (signed in QoreX), or ?hash=0x... from the URL.
+const SAMPLE: Doc = {
+  name: "Example: docs/samples/release-notes-v2.txt from the repository (signed in QoreX)",
+  hash: "0x5223130bbc1c4d44bc88889cfacbf235904f3348aae4fbc793806e90e5674a43",
+};
+function initialDoc(): Doc {
+  const h = new URLSearchParams(location.search).get("hash");
+  return h && /^0x[0-9a-fA-F]{64}$/.test(h) ? { name: "", hash: h.toLowerCase() as Hex } : SAMPLE;
+}
+
 export function App() {
-  const [doc, setDoc] = useState<Doc | null>(null);
+  const [doc, setDoc] = useState<Doc | null>(initialDoc);
   const booksQ = useQuery({ queryKey: ["books"], queryFn: loadBooks, staleTime: Infinity });
   const books = booksQ.data;
   return (

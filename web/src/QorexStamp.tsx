@@ -1,7 +1,8 @@
 import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { QOREX_DOWNLOAD_URLS, getQorexNative, hasCapability } from "@qorechain/qorex-types";
 import { useState } from "react";
-import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
+import { hexToBytes, type Address, type Hex } from "viem";
+import { b64, bech32ToHex, msgSend, unb64 } from "./lib.js";
 import { BOOK_ABI, client, pqcKey } from "./App.js";
 
 /**
@@ -14,50 +15,6 @@ import { BOOK_ABI, client, pqcKey } from "./App.js";
  *     send EVM transactions yet, so any account can relay it: the signature binds the contract, the signer and the document.
  */
 const CHAIN_ID = "qorechain-diana";
-
-// --- bech32 (qor1...) -> 20-byte address; the qor1 and 0x addresses are two encodings of the same account ---
-const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-function bech32ToHex(addr: string): Address {
-  const s = addr.toLowerCase();
-  const pos = s.lastIndexOf("1");
-  const data = [...s.slice(pos + 1, -6)].map((c) => {
-    const v = CHARSET.indexOf(c);
-    if (v < 0) throw new Error("bad bech32 address");
-    return v;
-  });
-  let acc = 0, bits = 0;
-  const out: number[] = [];
-  for (const v of data) {
-    acc = (acc << 5) | v;
-    bits += 5;
-    if (bits >= 8) {
-      bits -= 8;
-      out.push((acc >> bits) & 0xff);
-    }
-  }
-  if (out.length !== 20) throw new Error("expected a 20-byte account");
-  return bytesToHex(Uint8Array.from(out)) as Address;
-}
-
-// --- protobuf for cosmos.bank.v1beta1.MsgSend {from_address=1, to_address=2, amount=3 (Coin {denom=1, amount=2})} ---
-const enc = new TextEncoder();
-function varint(n: number): number[] {
-  const o: number[] = [];
-  while (n > 127) {
-    o.push((n & 127) | 128);
-    n >>>= 7;
-  }
-  o.push(n);
-  return o;
-}
-const field = (tag: number, bytes: Uint8Array | number[]) => [(tag << 3) | 2, ...varint(bytes.length), ...bytes];
-function msgSend(from: string, to: string, denom: string, amount: string): Uint8Array {
-  const coin = [...field(1, enc.encode(denom)), ...field(2, enc.encode(amount))];
-  return Uint8Array.from([...field(1, enc.encode(from)), ...field(2, enc.encode(to)), ...field(3, coin)]);
-}
-
-const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 type Step = { label: string; state: "todo" | "run" | "ok" | "bad"; detail?: string };
 type Request = { book: Address; signer: Address; signerQor: string; docHash: Hex; pqSignature: string; anchorTx?: string; shield?: string };
@@ -169,7 +126,7 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
           <p>
             {doc ? (
               <>
-                Sign <b>{doc.name || "this hash"}</b> with your post-quantum key. QoreX shows you the exact text before you approve.
+                Sign <b>{doc.name.startsWith("Example") ? "the example file" : doc.name || "this hash"}</b> with your post-quantum key. QoreX shows you the exact text before you approve.
               </>
             ) : (
               "Choose a file above first."
