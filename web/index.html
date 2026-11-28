@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PQ Receipt</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%233b4cca%22/%3E%3Cpath d=%22M9 17l5 5 9-11%22 stroke=%22white%22 stroke-width=%224%22 fill=%22none%22/%3E%3C/svg%3E" />
+    <meta name="description" content="Check who signed a file with a post-quantum (ML-DSA-87) key on QoreChain, and re-verify the signature in your browser." />
+    <style>
+      :root { --bg:#f6f5f1; --fg:#17181a; --mut:#5d6066; --card:#fff; --line:#e2e0d8; --ok:#0d7a43; --bad:#b3261e; --acc:#3b4cca; }
+      @media (prefers-color-scheme: dark) { :root { --bg:#111214; --fg:#eceae4; --mut:#9a9da3; --card:#1a1c1f; --line:#2c2f33; --ok:#4fd18b; --bad:#ff8a80; --acc:#9aa5ff; } }
+      * { box-sizing: border-box; }
+      body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+      main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+      h1 { font-size:2.2rem; margin:.1em 0 .2em; letter-spacing:-.02em; }
+      h2 { font-size:1.15rem; margin:2.2em 0 .7em; }
+      .eyebrow { margin:0; color:var(--acc); font-size:.8rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+      .lede { font-size:1.08rem; color:var(--fg); max-width:62ch; }
+      .mut { color:var(--mut); font-size:.9rem; }
+      .ok { color:var(--ok); font-weight:600; }
+      .bad { color:var(--bad); font-weight:600; }
+      code { font:.85rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; }
+      pre { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow-x:auto; }
+      a { color:var(--acc); }
+      .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:12px 0; }
+      .row { display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; align-items:baseline; }
+      .checks { list-style:none; padding:0; margin:10px 0; }
+      .checks li { margin:6px 0; }
+      dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 12px; margin:8px 0 0; font-size:.9rem; }
+      dt { color:var(--mut); } dd { margin:0; min-width:0; }
+      @media (max-width:520px) { dl { grid-template-columns:1fr; } dd { margin-bottom:6px; } }
+      .drop { display:flex; flex-direction:column; gap:4px; align-items:center; text-align:center; padding:28px 16px; border:2px dashed var(--line);
+              border-radius:14px; background:var(--card); cursor:pointer; }
+      .drop:hover, .drop:focus-within { border-color:var(--acc); }
+      .drop input { position:absolute; width:1px; height:1px; opacity:0; }
+      .hashform { display:flex; gap:8px; margin-top:10px; }
+      .hashform input { flex:1; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--fg); font:inherit; }
+      button { padding:10px 16px; border:0; border-radius:10px; background:var(--acc); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+      .hash code { font-size:.8rem; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

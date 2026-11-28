@@ -52,10 +52,15 @@ QoreChain testnet (`qorechain-diana`, EVM chain 9800), 27 Nov 2026. Account `qor
 (The README has changed since, so verifying today's file finds no receipt: that is the point.)
 <!-- ONCHAIN:END -->
 
+## Check a receipt in the browser
+`web/` is a static page (Vite + React, scaffolded with create-qorechain-dapp's `viem-wagmi` template): drop a file and it shows every
+receipt for that exact file, re-verifies each ML-DSA-87 signature in the browser from the `Stamped` event (with a one-bit-flipped
+control), and checks whether the signer still uses that key. Connect QoreX to see your account's registered key and its receipts.
+`cd web && npm ci && npm run dev`. Details in [web/README.md](web/README.md).
+
 ## Limits
 Testnet only. A receipt proves that the registered key signed the document hash; it says nothing about the document's contents being true.
-If an account's ML-DSA-87 key is rotated, old receipts stay valid as records of the old key (`keyCurrent` shows the change). The browser
-page and QoreX connection come next.
+If an account's ML-DSA-87 key is rotated, old receipts stay valid as records of the old key (`keyCurrent` shows the change).
 
 ## Credits
 Scaffolded with `create-qorechain-dapp` 0.14.0, template `foundry` (QoreChain, Apache-2.0); `scripts/window.ts` is the template's EVM
