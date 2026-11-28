@@ -22,3 +22,6 @@ EXPECT_SIGNER=0x428c437b8654049a4dE94f522c52588bE2808d8d npm run receipt -- veri
 ```
 This repository runs the action on GitHub-hosted runners on every push: `.github/workflows/release-gate.yml` (one job that must pass,
 two that must be blocked: wrong signer, one changed byte).
+Runs: https://github.com/swiftbotlabs/pq-receipt/actions/workflows/release-gate.yml (first run, 28 Nov 2026, all 5 jobs green:
+https://github.com/swiftbotlabs/pq-receipt/actions/runs/46110983901). The gate's last log line says `PASSED: ...` or
+`BLOCKED: <why>` (GitHub shows step logs to signed-in users).

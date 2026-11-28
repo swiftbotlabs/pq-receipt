@@ -45,7 +45,7 @@ Why the design is safe, and what it does not protect: [docs/THREAT-MODEL.md](doc
 a tampered artifact, a receipt from someone else or a revoked key stops the release. Read-only, no secrets. Usage: [docs/CI.md](docs/CI.md).
 This repository runs it on every push ([.github/workflows/release-gate.yml](.github/workflows/release-gate.yml)): one job must pass
 for the real signer, one must be blocked for a wrong signer, one must be blocked for a file with one byte changed, plus the Foundry and
-verifier tests.
+verifier tests. [Runs on GitHub](https://github.com/swiftbotlabs/pq-receipt/actions/workflows/release-gate.yml).
 
 ## What is different
 - **Anyone can re-check a receipt from the chain alone.** The `Stamped` event carries the public key and the signature; the CLI and the

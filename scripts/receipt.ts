@@ -103,13 +103,16 @@ async function verify(file: string) {
     }
   }
   console.log(JSON.stringify({ file, docHash, receipts: out }, null, 1));
-  if (!out.length || out.some((x: any) => !x.mlDsa87Valid || !x.keyHashMatches)) process.exit(1);
+  // One clear last line for people and CI logs: PASSED or BLOCKED, and why.
+  const block = (why: string) => { console.error(`BLOCKED: ${why} (file ${file}, SHA-256 ${docHash})`); process.exit(1); };
+  if (!out.length) block("no receipt for this exact file: nobody stamped it, or it changed since");
+  const bad = out.filter((x: any) => !x.mlDsa87Valid || !x.keyHashMatches);
+  if (bad.length) block(`receipt ${bad.map((x: any) => x.id).join(", ")} does not verify`);
   // CI use: EXPECT_SIGNER=0x... (or a comma-separated list) passes only if one of them signed this exact file with a key it still uses.
   const want = (process.env.EXPECT_SIGNER ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
-  if (want.length && !out.some((x: any) => want.includes(String(x.signer).toLowerCase()) && x.mlDsa87Valid && x.keyStillCurrent)) {
-    console.error(`no valid receipt from ${want.join(", ")} with a key still in use`);
-    process.exit(1);
-  }
+  const ok = want.length ? out.filter((x: any) => want.includes(String(x.signer).toLowerCase()) && x.mlDsa87Valid && x.keyStillCurrent) : out;
+  if (!ok.length) block(`no valid receipt from ${want.join(", ")} with a key still in use; this file was signed by ${[...new Set(out.map((x: any) => x.signer))].join(", ")}`);
+  console.error(`PASSED: ${ok.length} valid ML-DSA-87 receipt(s) for ${file}${want.length ? ` from ${want.join(", ")}` : ""}`);
 }
 
 async function deploy() {
