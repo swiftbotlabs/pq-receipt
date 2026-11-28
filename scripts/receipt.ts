@@ -26,6 +26,7 @@ const ABI = parseAbi([
   "function stampMessage(address signer, bytes32 docHash) view returns (bytes)",
   "function stamp(bytes32 docHash, bytes pqSig) returns (uint256)",
   "function receiptsFor(bytes32 docHash) view returns (uint256[])",
+  "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time))",
   "function keyCurrent(uint256 id) view returns (bool)",
   "event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature)",
 ]);
@@ -37,8 +38,9 @@ async function account() {
 }
 const fileHash = (f: string) => ("0x" + createHash("sha256").update(readFileSync(f)).digest("hex")) as Hex;
 function book(): Address {
-  const a = process.env.RECEIPT_BOOK?.trim();
-  if (!/^0x[0-9a-fA-F]{40}$/.test(a ?? "")) throw new Error("set RECEIPT_BOOK to the deployed ReceiptBook address");
+  // Default: our testnet deployment (README "On testnet"); set RECEIPT_BOOK for your own.
+  const a = process.env.RECEIPT_BOOK?.trim() || (NET === "testnet" ? "0xfb2e45e72502591ebda2abe66adc63a051d5a2f3" : "");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(a)) throw new Error("set RECEIPT_BOOK to the deployed ReceiptBook address");
   return a as Address;
 }
 async function clients() {
@@ -64,11 +66,14 @@ async function stamp(file: string) {
 async function verify(file: string) {
   const B = book(), { pub } = await clients(), docHash = fileHash(file);
   const ids = await pub.readContract({ address: B, abi: ABI, functionName: "receiptsFor", args: [docHash] });
-  const logs = await pub.getContractEvents({ address: B, abi: ABI, eventName: "Stamped", args: { docHash }, fromBlock: BigInt(process.env.RECEIPT_BOOK_FROM_BLOCK ?? "0") });
   const out = [];
   for (const id of ids) {
+    // Each receipt stores its block, so read the Stamped event from that one block: no scan from a start block, and no clash with
+    // the public RPC's 10,000-block log range limit.
+    const r = await pub.readContract({ address: B, abi: ABI, functionName: "receipt", args: [id] });
+    const logs = await pub.getContractEvents({ address: B, abi: ABI, eventName: "Stamped", args: { docHash }, fromBlock: r.blockNumber, toBlock: r.blockNumber });
     const ev = logs.find((l) => l.args.id === id);
-    if (!ev) { out.push({ id: id.toString(), ok: false, why: "event not found (set RECEIPT_BOOK_FROM_BLOCK)" }); continue; }
+    if (!ev) { out.push({ id: id.toString(), ok: false, why: `Stamped event not found in block ${r.blockNumber}` }); continue; }
     const { signer, pubkey, signature, keyHash } = ev.args as { signer: Address; pubkey: Hex; signature: Hex; keyHash: Hex };
     const msg = await pub.readContract({ address: B, abi: ABI, functionName: "stampMessage", args: [signer, docHash] });
     const sigOk = pqcVerify(hexToBytes(pubkey), hexToBytes(msg), hexToBytes(signature));

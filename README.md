@@ -35,6 +35,7 @@ npm run window register && npm run window open   # register the ML-DSA-87 key; o
 forge build && npm run receipt -- deploy     # prints the ReceiptBook address -> RECEIPT_BOOK in .env
 npm run receipt -- stamp README.md
 npm run receipt -- verify README.md
+npm run receipt -- verify LICENSE           # no .env needed: verify is read-only and defaults to our testnet ReceiptBook
 ```
 
 ## On testnet
@@ -47,12 +48,15 @@ QoreChain testnet (`qorechain-diana`, EVM chain 9800), 27 Nov 2026. Account `qor
 | EVM window opened (hybrid-signed) | `669536F7B40381930C88BB1A2669DA684E912A6B834CD2257D3D8629855B42E9` |
 | ReceiptBook deployed at `0xfb2e45e72502591ebda2abe66adc63a051d5a2f3` (block 10853951) | `0x4cb3231037ecf2800b236a05f81547da0859af92ea37a1ae27ad4f1fcb930164` |
 | Receipt 0: this README, docHash `0xf857ec17…c2b746`, 4,627-byte ML-DSA-87 signature verified on chain | `0x218d8d5bf46041847060d138446b4b1756fbc59f1c98a9fc17b06c3d0f050371` |
+| Receipt 1: `LICENSE` (verify it: `npm run receipt -- verify LICENSE`) | `0xb35546087ef36c232cfd8213c2aead5ccda9359862c2215a346b235df5982559` |
+| Receipt 2: an earlier `web/README.md` | `0x97c5daeb9dcf599bea81ffd5d7e3f5553d5985bdcdc0b94e2db866b9473500f9` |
 
 `receipt verify README.md` on that version of the file: `mlDsa87Valid: true`, `keyHashMatches: true`, `keyStillCurrent: true`.
 (The README has changed since, so verifying today's file finds no receipt: that is the point.)
 <!-- ONCHAIN:END -->
 
 ## Check a receipt in the browser
+Live: **https://apps.swiftbotlab.workers.dev/proof/pq-receipt/** (drop `LICENSE` from this repo on it to see receipt 1).
 `web/` is a static page (Vite + React, scaffolded with create-qorechain-dapp's `viem-wagmi` template): drop a file and it shows every
 receipt for that exact file, re-verifies each ML-DSA-87 signature in the browser from the `Stamped` event (with a one-bit-flipped
 control), and checks whether the signer still uses that key. Connect QoreX to see your account's registered key and its receipts.
