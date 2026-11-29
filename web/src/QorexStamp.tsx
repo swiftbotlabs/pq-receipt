@@ -44,7 +44,7 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
         const r = await client.readContract({ address: book, abi: BOOK_ABI, functionName: "receipt", args: [i] });
         if (r.signer.toLowerCase() === hex.toLowerCase()) receipts.push("#" + i.toString());
       }
-      setAcct({ qor, hex, keyBytes: k.keyBytes, registered: k.registered && k.alg === 1, receipts });
+      setAcct({ qor, hex, keyBytes: k.keyBytes, registered: k.registered && k.alg === 1 && k.proven, receipts });
     } catch (e) {
       setAcctErr((e as Error).message);
     }
@@ -75,6 +75,7 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
       const signer = bech32ToHex(qor);
       const k = await pqcKey(signer);
       if (!k.registered || k.alg !== 1) throw new Error("this account has no registered ML-DSA-87 key: register it in QoreX first");
+      if (!k.proven) throw new Error("this account's ML-DSA-87 key was registered without a proof of possession: ReceiptBook refuses it");
       set(0, { state: "ok", detail: `${qor} · key ${k.keyBytes.toLocaleString()} bytes` });
 
       i = 1;
@@ -156,8 +157,8 @@ export function QorexStamp({ book, doc }: { book: Address; doc: { name: string; 
               <p>
                 <span className={acct.registered ? "ok" : "bad"}>
                   {acct.registered
-                    ? `✓ ML-DSA-87 key registered (${acct.keyBytes.toLocaleString()} bytes, read from 0x0a02)`
-                    : "✗ No ML-DSA-87 key registered yet: QoreX registers it with your first transaction"}
+                    ? `✓ ML-DSA-87 key registered with proof of possession (${acct.keyBytes.toLocaleString()} bytes, read from 0x0a02)`
+                    : "✗ No ML-DSA-87 key registered with proof of possession yet: QoreX registers it (with proof) on your first transaction"}
                 </span>
               </p>
               <p>QoreX receipts signed by this account: {acct.receipts.length ? acct.receipts.join(", ") : "none yet"}</p>

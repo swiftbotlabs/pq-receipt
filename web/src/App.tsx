@@ -146,13 +146,13 @@ export async function sha256Hex(buf: ArrayBuffer): Promise<Hex> {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)));
 }
 
-/** pqcKeyStatus(address) on the 0x0a02 precompile: is an ML-DSA-87 key registered for this account? */
+/** pqcKeyStatus(address) on the 0x0a02 precompile: is an ML-DSA-87 key registered for this account, with proof of possession? */
 export async function pqcKey(account: Address) {
   const data = encodeFunctionData({ abi: parseAbi(["function pqcKeyStatus(address)"]), args: [account] });
   const { data: ret } = await client.call({ to: PQC_STATUS, data });
-  if (!ret || ret.length < 2 + 192) return { registered: false, alg: 0, keyBytes: 0, pubkey: "0x" as Hex };
-  const [registered, alg, pubkey] = decodeAbiParameters([{ type: "bool" }, { type: "uint8" }, { type: "bytes" }], ret);
-  return { registered, alg, keyBytes: (pubkey.length - 2) / 2, pubkey };
+  if (!ret || ret.length < 2 + 320) return { registered: false, alg: 0, keyBytes: 0, pubkey: "0x" as Hex, proven: false };
+  const [registered, alg, pubkey, proven] = decodeAbiParameters([{ type: "bool" }, { type: "uint8" }, { type: "bytes" }, { type: "bool" }], ret);
+  return { registered, alg, keyBytes: (pubkey.length - 2) / 2, pubkey, proven };
 }
 
 const short = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;

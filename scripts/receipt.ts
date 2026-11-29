@@ -154,8 +154,9 @@ async function relay(file: string) {
   // Check before spending gas: the same verification the contract will run, against the signer's REGISTERED key.
   const msg = await pub.readContract({ address: B, abi: ABI, functionName: "qorexMessage", args: [req.signer, req.docHash] });
   const st = await pub.call({ to: "0x0000000000000000000000000000000000000a02", data: encodeFunctionData({ abi: parseAbi(["function pqcKeyStatus(address)"]), args: [req.signer] }) });
-  const [registered, alg, pubkey] = decodeAbiParameters([{ type: "bool" }, { type: "uint8" }, { type: "bytes" }], st.data ?? "0x");
+  const [registered, alg, pubkey, proven] = decodeAbiParameters([{ type: "bool" }, { type: "uint8" }, { type: "bytes" }, { type: "bool" }], st.data ?? "0x");
   if (!registered || alg !== 1) throw new Error(`${req.signer} has no registered ML-DSA-87 key`);
+  if (!proven) throw new Error(`${req.signer}'s ML-DSA-87 key was registered without a proof of possession; ReceiptBook refuses it (re-register it with proof)`);
   if (!pqcVerify(hexToBytes(pubkey), hexToBytes(msg), hexToBytes(sig))) throw new Error("the QoreX signature does not verify against the signer's registered key; not sending");
   const acc = await account();
   const w = createWalletClient({ account: privateKeyToAccount(acc.privateKey as Hex), chain, transport: http(EVM_RPC) });

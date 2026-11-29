@@ -62,7 +62,7 @@ Every design decision, why it was taken, and how it was checked. Times are UTC; 
 - QoreX steps (wallet, key registration in QoreX, the QoreX stamp and its anchor transaction): done in the QoreX wallet by our operator.
 
 ## Checks that do not depend on trusting the AI
-- `forge test`: 44 unit + fuzz tests and 6 invariants.
+- `forge test`: 49 unit + fuzz tests and 6 invariants.
 - `npm run test:ts`: 40 offline verifier tests on real testnet receipts (the page's and the CLI's message builders equal the contract's
   bytes; bit flips, wrong signer / contract / network fail; qor1 checksum; the QoreX anchor message equals cosmjs's encoding).
 - CI on GitHub-hosted runners: `.github/workflows/release-gate.yml`.

@@ -70,7 +70,7 @@ files or the two signing paths fails because the message binds them all; a dead 
 Node 20+, Foundry.
 ```bash
 npm install
-forge test                                   # 44 unit + fuzz tests and 6 invariants (one invariant campaign); precompiles are mocks
+forge test                                   # 49 unit + fuzz tests and 6 invariants (one invariant campaign); precompiles are mocks
 npm run test:ts                              # 40 offline verifier tests on two real testnet receipts (page + CLI checks)
 npm run live-check                           # read-only: a real ML-DSA-87 signature over the receipt message verifies on the
                                              # LIVE testnet precompile 0x0a01, and fails when one byte changes

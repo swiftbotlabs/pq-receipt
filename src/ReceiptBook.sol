@@ -5,11 +5,15 @@ pragma solidity ^0.8.24;
 /// @notice Post-quantum receipts for documents. An account stamps the SHA-256 of a document together with an ML-DSA-87
 ///         signature over a fixed message; the contract verifies that signature ON CHAIN against the account's REGISTERED
 ///         ML-DSA-87 key (QoreChain precompiles 0x0a02 pqcKeyStatus and 0x0a01 pqcVerify) and only then stores the receipt.
+///         The key must have been registered WITH a verified proof of possession (pqcKeyStatus' 4th output, possessionProven):
+///         proof of possession is optional at registration, so `registered` alone does not show the account controls the key.
 ///         Anyone can re-check a receipt later, including whether the signer has since rotated its key.
 contract ReceiptBook {
     address internal constant PQC_VERIFY = address(0x0a01);
     address internal constant PQC_STATUS = address(0x0a02);
     uint8 internal constant ML_DSA_87 = 1; // QoreChain algorithm id for ML-DSA-87 (Dilithium-5)
+    /// pqcKeyStatus returns (bool registered, uint8 algorithmId, bytes pubkey, bool possessionProven): 4 head words + the bytes length.
+    uint256 internal constant STATUS_MIN_LEN = 160;
 
     /// How the signature was made: DIRECT = the signer's own ML-DSA-87 key over stampMessage(), sent by the signer;
     /// QOREX = the QoreX wallet's message signature (signArbitrary) over qorexMessage(), sent by anyone (a relayer).
@@ -36,6 +40,7 @@ contract ReceiptBook {
     event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature);
 
     error NoPqcKey(address account);
+    error KeyNotProven(address account);
     error WrongAlgorithm(uint8 algorithmId);
     error BadSignature();
     error PrecompileFailed(address precompile);
@@ -115,18 +120,19 @@ contract ReceiptBook {
         if (id >= receipts.length) revert NoSuchReceipt(id);
         Receipt memory r = receipts[id];
         (bool ok, bytes memory ret) = PQC_STATUS.staticcall(abi.encodeWithSignature("pqcKeyStatus(address)", r.signer));
-        if (!ok || ret.length < 96) return false;
-        (bool registered, uint8 alg, bytes memory pubkey) = abi.decode(ret, (bool, uint8, bytes));
-        return registered && alg == ML_DSA_87 && keccak256(pubkey) == r.keyHash;
+        if (!ok || ret.length < STATUS_MIN_LEN) return false;
+        (bool registered, uint8 alg, bytes memory pubkey, bool proven) = abi.decode(ret, (bool, uint8, bytes, bool));
+        return registered && proven && alg == ML_DSA_87 && keccak256(pubkey) == r.keyHash;
     }
 
     function _registeredKey(address account) internal view returns (bytes memory pubkey) {
         (bool ok, bytes memory ret) = PQC_STATUS.staticcall(abi.encodeWithSignature("pqcKeyStatus(address)", account));
-        if (!ok || ret.length < 96) revert PrecompileFailed(PQC_STATUS);
-        bool registered; uint8 alg;
-        (registered, alg, pubkey) = abi.decode(ret, (bool, uint8, bytes));
+        if (!ok || ret.length < STATUS_MIN_LEN) revert PrecompileFailed(PQC_STATUS);
+        bool registered; uint8 alg; bool proven;
+        (registered, alg, pubkey, proven) = abi.decode(ret, (bool, uint8, bytes, bool));
         if (!registered || pubkey.length == 0) revert NoPqcKey(account);
         if (alg != ML_DSA_87) revert WrongAlgorithm(alg);
+        if (!proven) revert KeyNotProven(account);
     }
 
     function _verify(bytes memory pubkey, bytes calldata sig, bytes memory message) internal view returns (bool) {

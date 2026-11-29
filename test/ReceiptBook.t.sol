@@ -10,9 +10,17 @@ import {ReceiptBook} from "../src/ReceiptBook.sol";
 contract MockStatus {
     mapping(address => bytes) public keys;
     mapping(address => uint8) public alg;
+    mapping(address => bool) public unproven; // default: registered WITH proof of possession, as QoreX and MsgRegisterPQCKeyV2 do
     function set(address a, bytes calldata k, uint8 al) external { keys[a] = k; alg[a] = al; }
+    function setProven(address a, bool p) external { unproven[a] = !p; }
     function pqcKeyStatus(address a) external view returns (bool, uint8, bytes memory, bool) {
-        return (keys[a].length > 0, alg[a], keys[a], true);
+        return (keys[a].length > 0, alg[a], keys[a], keys[a].length > 0 && !unproven[a]);
+    }
+}
+/// The pre-v3.2.4 answer shape (no possessionProven): must not be accepted as a key status.
+contract MockLegacyStatus {
+    function pqcKeyStatus(address) external pure returns (bool, uint8, bytes memory) {
+        return (true, 1, hex"aa01aa02aa03");
     }
 }
 contract MockShortStatus {
@@ -310,6 +318,51 @@ contract ReceiptBookTest is Test {
     function test_keyCurrent_of_missing_receipt_reverts() public {
         vm.expectRevert(abi.encodeWithSelector(ReceiptBook.NoSuchReceipt.selector, uint256(0)));
         book.keyCurrent(0);
+    }
+
+    // ---- proof of possession (pqcKeyStatus 4th output) ----
+
+    function test_key_registered_without_proof_of_possession_cannot_stamp() public {
+        status.setProven(alice, false);
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.KeyNotProven.selector, alice));
+        book.stamp(doc, s);
+        assertEq(book.count(), 0);
+    }
+
+    function test_key_registered_without_proof_of_possession_cannot_be_relayed() public {
+        status.setProven(alice, false);
+        bytes memory s = qsig(keyA, alice, doc);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.KeyNotProven.selector, alice));
+        book.stampFor(alice, doc, s);
+        assertEq(book.count(), 0);
+    }
+
+    function test_stamp_works_once_the_key_is_proven() public {
+        status.setProven(alice, false);
+        status.setProven(alice, true);
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        assertEq(book.stamp(doc, s), 0);
+    }
+
+    function test_keyCurrent_false_when_key_loses_proof_of_possession() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        uint256 id = book.stamp(doc, s);
+        assertTrue(book.keyCurrent(id));
+        status.setProven(alice, false); // e.g. the same key re-registered without a proof
+        assertFalse(book.keyCurrent(id));
+    }
+
+    function test_legacy_three_output_key_status_is_refused() public {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.etch(address(0x0a02), address(new MockLegacyStatus()).code);
+        vm.prank(alice);
+        vm.expectRevert(); // a status without possessionProven never passes as a proven key
+        book.stamp(doc, s);
+        assertEq(book.count(), 0);
     }
 
     function test_restamp_after_rotation_still_refused() public {
