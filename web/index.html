@@ -45,7 +45,19 @@
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!-- STATIC:BEGIN (scripts/static-fallback.mjs) --><main>
+<p class="eyebrow">PQ Receipt · QoreChain testnet</p><h1>Who signed this file?</h1>
+<p class="lede">Post-quantum receipts for files: the file's SHA-256 plus an ML-DSA-87 signature, checked on chain by QoreChain's PQC precompiles before it is stored.</p>
+<h2>Sample: <code>release-notes-v2.txt</code>, signed in QoreX</h2>
+<p class="mut">SHA-256 <code>0x5223130bbc1c4d44bc88889cfacbf235904f3348aae4fbc793806e90e5674a43</code>. 2 receipt(s), checked read-only from the chain by <code>npm run receipt -- verify</code> on 2026-11-29 17:15 UTC. With JavaScript on, this page checks them again live in your browser, with a one-bit-flip control that must fail.</p>
+<div class="card"><div class="row"><b>Receipt #0 <span class="pill">QoreX</span></b><span class="mut">ReceiptBook <code>0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b</code></span></div>
+<ul class="checks"><li class="ok">✓ ML-DSA-87 signature valid (re-verified from the chain's event data)</li><li class="ok">✓ signed by the key registered for the signer</li><li class="ok">✓ the signer still uses that key</li></ul>
+<dl><dt>Signer</dt><dd><code>0xf0B48E8350eA03F975315703A2B7e568EAe651D9</code></dd><dt>Transaction</dt><dd><code>0xd7bc7f2e8a085f0585837cdd273722d68d6e00f40157d83740c597844ccad2b5</code></dd></dl></div>
+<div class="card"><div class="row"><b>Receipt #0 <span class="pill">QoreX</span></b><span class="mut">ReceiptBook <code>0xc27d0f6d2600aa37f9d2f3c80e70666bc5950d8e</code></span></div>
+<ul class="checks"><li class="ok">✓ ML-DSA-87 signature valid (re-verified from the chain's event data)</li><li class="ok">✓ signed by the key registered for the signer</li><li class="ok">✓ the signer still uses that key</li></ul>
+<dl><dt>Signer</dt><dd><code>0xf0B48E8350eA03F975315703A2B7e568EAe651D9</code></dd><dt>Transaction</dt><dd><code>0x5fb91f4b09cea3c3cd153c69b588782705efbd4db12ed92fa0365d51602e5006</code></dd></dl></div>
+<p class="mut">Check it yourself: <code>npm run receipt -- verify docs/samples/release-notes-v2.txt</code> in <a href="https://github.com/swiftbotlabs/pq-receipt">github.com/swiftbotlabs/pq-receipt</a>.</p>
+</main><!-- STATIC:END --></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
