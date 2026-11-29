@@ -7,6 +7,8 @@ The signature is checked **on chain**, by QoreChain's PQC Verify precompile (`0x
 (PQC Key Status precompile, `0x…0a02`). Only a valid signature is stored. Anyone can re-check a receipt later, from the chain alone, and see
 whether the signer has since rotated its key.
 
+**How it differs from a notary.** A timestamp notary such as OpenTimestamps proves that a hash existed at a time; an attestation registry such as EAS records a statement signed with an ordinary (ECDSA) key. PQ Receipt records *who* signed the file, with a post-quantum ML-DSA-87 key that the chain's own precompile checks before anything is stored.
+
 Use it for an invoice you approved, a contract you agreed to, a release you shipped: things that must still be provably yours in 20 years.
 
 > Status: QoreChain **testnet** (`qorechain-diana`, EVM chain 9800). Contract address and tx links: see "On testnet" below.
@@ -80,6 +82,13 @@ forge build && npm run receipt -- deploy     # deploys ReceiptBook and records i
 npm run receipt -- stamp README.md
 npm run receipt -- relay pq-receipt-xxxx.json  # record a request signed with QoreX on the web page
 ```
+
+Live check, as run on 29 Nov 2026 07:23 UTC (`npm run live-check`, read-only `eth_call` to the testnet precompile 0x0a01, sends nothing):
+```text
+{"rpc":"https://evm-testnet.qore.host","chainId":9800,"pubkeyBytes":2592,"sigBytes":4627,"validSignature":true,"changedMessage":false}
+```
+A fresh ML-DSA-87 key signs the exact receipt message; the chain's precompile accepts it (`validSignature: true`) and rejects the same
+signature once one byte of the message changes (`changedMessage: false`). Exit code 0 only in that case.
 
 ## On testnet
 <!-- ONCHAIN:BEGIN -->
