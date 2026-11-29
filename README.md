@@ -63,7 +63,8 @@ verifier tests. [Runs on GitHub](https://github.com/swiftbotlabs/pq-receipt/acti
 
 ## Security in short
 Forgery needs the signer's ML-DSA-87 key (checked on chain against the registered key); replay across accounts, contracts, networks,
-files or the two signing paths fails because the message binds them all; a dead precompile fails closed. Each threat and its test:
+files or the two signing paths fails because the message binds them all; a key registered without a proof of possession is refused
+(`pqcKeyStatus`' fourth output, `possessionProven`, since ReceiptBook v3); a dead precompile fails closed. Each threat and its test:
 [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
 ## Run it
@@ -94,7 +95,18 @@ signature once one byte of the message changes (`changedMessage: false`). Exit c
 <!-- ONCHAIN:BEGIN -->
 QoreChain testnet (`qorechain-diana`, EVM chain 9800). Command-line account (`QORE_MNEMONIC`, @qorechain/sdk): `qor1g2xyx7ux2szf5n0ffafzc5jc303gprvd994pqk` = `0x428c437b8654049a4dE94f522c52588bE2808d8d`; every transaction in this table was sent by it. Look any of them up on [explore.qore.network](https://explore.qore.network) (switch the explorer to Testnet first; it opens on mainnet).
 
-**Through QoreX** (28 Nov 2026). QoreX account `qor17z6gaq6sagpljaf32up69dl9dr4wv5wepjjrvx` = `0xf0b48e8350ea03f975315703a2b7e568eae651d9`
+**ReceiptBook v3** (29 Nov 2026, current; refuses keys registered without proof of possession): `0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b`
+(`qor1m9uadyjvrgstdmj65gwjgkdven6ayhcmh0tdps`), block 10966889, deploy tx `0x125ce539abb9f052535ab1d2f0d5900d0803bab10e148eee49e54c7fb481fbfc`.
+| Step | Sent by | Transaction |
+| --- | --- | --- |
+| `release-notes-v2.txt` signed again in QoreX for v3 (the signature binds the contract), anchored by a hybrid-signed native tx (ML-DSA-87 layer confirmed) | QoreX | `D7216BB3C7E73C0003F216A713F58E1813E2D32F323A6D79A210B17826A49C06` |
+| Receipt 0 on v3 via `stampFor` (QoreX key: registered with proof of possession, checked on chain) | command-line account (relayer) | `0xd7bc7f2e8a085f0585837cdd273722d68d6e00f40157d83740c597844ccad2b5` |
+| Receipt 1 on v3 via `stamp`: `LICENSE`, command-line key (also registered with proof of possession) | command-line account | `0xcbf5f08c36d4e81cbc89fa855cd77cd251f8bad171c6baabb6fe6241d01336e9` |
+
+`npm run receipt -- verify docs/samples/release-notes-v2.txt` now lists the v3 receipt (`kind: qorex`, `mlDsa87Valid: true`, `keyStillCurrent: true`)
+next to the v2 one.
+
+**Through QoreX** (28 Nov 2026, ReceiptBook v2). QoreX account `qor17z6gaq6sagpljaf32up69dl9dr4wv5wepjjrvx` = `0xf0b48e8350ea03f975315703a2b7e568eae651d9`
 (QoreX browser extension 0.4.5, testnet):
 | Step | Sent by | Transaction |
 | --- | --- | --- |
