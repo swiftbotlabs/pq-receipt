@@ -15,6 +15,20 @@ Use it for an invoice you approved, a contract you agreed to, a release you ship
 
 > Status: QoreChain **testnet** (`qorechain-diana`, EVM chain 9800). Contract address and tx links: see "On testnet" below.
 
+## Refused on chain
+
+`npm run refusals` sends three bad stamps to ReceiptBook v3 as real transactions (1 Dec 2026, testnet). Each reverted with
+`BadSignature` and nothing was stored (receipt count 2 before and after; [docs/REFUSALS.json](docs/REFUSALS.json)):
+
+| Bad stamp | Transaction (explore.qore.network, Testnet) |
+|---|---|
+| A real ML-DSA-87 signature with one bit flipped | `0xfd6f56dc5d13256fec46a2c59f26a9367a9cf32073e837616f7ee5604d954702` |
+| A valid signature, but for another document | `0x1cc7149753ee3b9e297a27d2d2de2117905464faf8592aaf1a969470ae27e17f` |
+| `stampFor` naming the QoreX account, signed with another key | `0x519975d111fe657505a05621bfcdb0f26f39a957a95a2cf1c590c9f459aa8161` |
+
+The platform's own contract checker awarded ReceiptBook v3 the Ship Weeks badge "First contract with a PQC check" (deploy
+`0x125ce539abb9f052535ab1d2f0d5900d0803bab10e148eee49e54c7fb481fbfc`); it shows on the project page timeline, https://build.qorechain.io/p/pq-receipt .
+
 ## Check a receipt yourself, in one command
 
 No clone, no key, no server of ours: it reads the public QoreChain RPC and verifies the ML-DSA-87 signature on your machine.
