@@ -198,7 +198,13 @@ If an account's ML-DSA-87 key is rotated, old receipts stay valid as records of 
 
 ## Credits
 Scaffolded with `create-qorechain-dapp` 0.14.0 (QoreChain, Apache-2.0): the repository root from template `foundry`
-(`scripts/window.ts` is the template's EVM window helper, unchanged) and `web/` from template `viem-wagmi`. Uses `@qorechain/sdk` and `@qorechain/evm` (Apache-2.0), forge-std (MIT/Apache-2.0, vendored in `lib/`), viem (MIT).
+(`scripts/window.ts` is the template's EVM window helper, unchanged) and `web/` from template `viem-wagmi`.
+
+Runtime dependencies, with their licences (from each package's own package.json):
+- ML-DSA-87 verification in the browser and in the one-command verifier: `@noble/post-quantum` 0.7.1 (MIT, Paul Miller).
+- QoreChain: `@qorechain/sdk`, `@qorechain/evm`, `@qorechain/qorex-rainbowkit`, `@qorechain/qorex-types` (Apache-2.0); `@cosmjs/stargate` (Apache-2.0).
+- EVM and wallet: viem (MIT), wagmi (MIT), `@rainbow-me/rainbowkit` (MIT), `@tanstack/react-query` (MIT), React and React DOM (MIT).
+- Contracts and tests: forge-std (MIT/Apache-2.0, vendored in `lib/`), Foundry.
 How AI was used to build it: [AI_USAGE.md](AI_USAGE.md).
 
 ## License

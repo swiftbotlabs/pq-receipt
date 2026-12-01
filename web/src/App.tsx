@@ -45,6 +45,7 @@ const abi = parseAbi([
   "function qorexText(address signer, bytes32 docHash) view returns (bytes)",
   "function receiptsFor(bytes32 docHash) view returns (uint256[])",
   "function keyCurrent(uint256 id) view returns (bool)",
+  "function revoked(uint256 id) view returns (bool)",
   "event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature)",
 ]);
 
@@ -91,6 +92,7 @@ type Checked = {
   time: number;
   tx: Hex;
   keyCurrent: boolean;
+  revoked: boolean;
   sigBytes: number;
   browserValid: boolean;
   tamperedValid: boolean;
@@ -113,6 +115,8 @@ async function checkReceipt(book: Address, id: bigint): Promise<Checked> {
     readReceipt(book, id),
     client.readContract({ address: book, abi, functionName: "keyCurrent", args: [id] }),
   ]);
+  // ReceiptBook v4+ lets a signer withdraw a receipt with a signed revocation; older books have no revoked() (treated as not revoked)
+  const revoked = await client.readContract({ address: book, abi, functionName: "revoked", args: [id] }).catch(() => false);
   const logs = await client.getLogs({ address: book, fromBlock: r.blockNumber, toBlock: r.blockNumber });
   const ev = parseEventLogs({ abi, logs, eventName: "Stamped" }).find((l) => l.args.id === id);
   if (!ev) throw new Error(`no Stamped event for receipt ${id} in block ${r.blockNumber}`);
@@ -135,6 +139,7 @@ async function checkReceipt(book: Address, id: bigint): Promise<Checked> {
     time: Number(r.time),
     tx: ev.transactionHash,
     keyCurrent,
+    revoked: revoked as boolean,
     sigBytes: sig.length,
     browserValid: ml_dsa87.verify(sig, message, pk),
     tamperedValid: ml_dsa87.verify(sig, tampered, pk),
@@ -199,6 +204,9 @@ function ReceiptCard({ c }: { c: Checked }) {
             ok={c.keyCurrent}
             text={c.keyCurrent ? "Signer still uses this key (0x0a02)" : "Signer has rotated or removed this key since"}
           />
+        </li>
+        <li>
+          <Mark ok={!c.revoked} text={c.revoked ? "Revoked by its signer (a signed revocation, checked on chain)" : "Not revoked"} />
         </li>
       </ul>
       <dl>
