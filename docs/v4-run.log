@@ -1,0 +1,25 @@
+### npm run receipt -- deploy
+{"receiptBook":"0x56656ec9779ded1ac113f215a982b6076c2242e4","block":"11089644","deployTx":"0xb8e5352020d27f00e2c1036fbd678c09e4a5aa0d7b7cf3c6d92511022d1ee5f0","deployer":"0x428c437b8654049a4dE94f522c52588bE2808d8d","nativeChainId":"qorechain-diana","previous":["0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b","0xc27d0f6d2600aa37f9d2f3c80e70666bc5950d8e","0xfb2e45e72502591ebda2abe66adc63a051d5a2f3"]}
+### npm run receipt -- stamp docs/samples/revoke-demo.txt
+{"file":"docs/samples/revoke-demo.txt","docHash":"0x6971b6cf9dc2f6caef82c276e4c0450b8984c87110c76a899f1650c48cd5051d","receiptId":"0","signer":"0x428c437b8654049a4dE94f522c52588bE2808d8d","tx":"0x3ab99b2449e818b45ddd877058c10759f050a7f3d1595cc3a39cad299174413a","block":"11089647","sigBytes":4627}
+### npm run receipt -- revoke docs/samples/revoke-demo.txt
+{"file":"docs/samples/revoke-demo.txt","docHash":"0x6971b6cf9dc2f6caef82c276e4c0450b8984c87110c76a899f1650c48cd5051d","receiptId":"0","revokedBy":"0x428c437b8654049a4dE94f522c52588bE2808d8d","tx":"0x9de5f71e2e940d2107a3e3056d43843c7885b64309bd418b926ab1b0f31a47d9","block":"11089654"}
+### npm run receipt -- verify docs/samples/revoke-demo.txt
+{
+ "file": "docs/samples/revoke-demo.txt",
+ "docHash": "0x6971b6cf9dc2f6caef82c276e4c0450b8984c87110c76a899f1650c48cd5051d",
+ "receipts": [
+  {
+   "book": "0x56656ec9779ded1ac113f215a982b6076c2242e4",
+   "id": "0",
+   "kind": "direct",
+   "signer": "0x428c437b8654049a4dE94f522c52588bE2808d8d",
+   "tx": "0x3ab99b2449e818b45ddd877058c10759f050a7f3d1595cc3a39cad299174413a",
+   "mlDsa87Valid": true,
+   "keyHashMatches": true,
+   "keyStillCurrent": true,
+   "revoked": true
+  }
+ ]
+}
+BLOCKED: every receipt for this file was revoked by its signer (file docs/samples/revoke-demo.txt, SHA-256 0x6971b6cf9dc2f6caef82c276e4c0450b8984c87110c76a899f1650c48cd5051d)
