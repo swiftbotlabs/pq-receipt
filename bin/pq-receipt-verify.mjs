@@ -36,6 +36,7 @@ const ABI = parseAbi([
   "function qorexMessage(address signer, bytes32 docHash) view returns (bytes)",
   "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time, uint8 kind))",
   "function keyCurrent(uint256 id) view returns (bool)",
+  "function revoked(uint256 id) view returns (bool)",
   "event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature)",
 ]);
 const V1 = parseAbi(["function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time))"]);
@@ -78,11 +79,13 @@ for (const B of BOOKS) {
     const controlFails = !ml_dsa87.verify(hexToBytes(signature), flipped, hexToBytes(pubkey));
     const ks = await keyStatus(signer);
     const keyCurrent = await pub.readContract({ address: B, abi: ABI, functionName: "keyCurrent", args: [id] });
+    let isRevoked = false;
+    try { isRevoked = await pub.readContract({ address: B, abi: ABI, functionName: "revoked", args: [id] }); } catch { /* books before v4 have no revocation */ }
     const rec = { book: B, id: String(id), kind: r.kind === 1 ? "qorex" : "direct", signer, tx: ev.transactionHash, block: String(r.blockNumber),
       time: new Date(Number(r.time) * 1000).toISOString(), mlDsa87Valid: sigOk, oneBitFlipRejected: controlFails,
       keyHashMatchesEvent: keccak256(pubkey) === keyHash && keyHash === r.keyHash,
       signerKeyNow: { registered: ks.registered, mlDsa87: ks.alg === ML_DSA_87, possessionProven: ks.possessionProven, sameKey: ks.keyHash === keyHash },
-      keyStillCurrent: keyCurrent };
+      keyStillCurrent: keyCurrent, revoked: isRevoked };
     rec.ok = sigOk && controlFails && rec.keyHashMatchesEvent;
     out.push(rec);
     say(`receipt #${rec.id} in ReceiptBook ${B} (${rec.kind}), block ${rec.block}, ${rec.time}`);
@@ -92,13 +95,16 @@ for (const B of BOOKS) {
     say(`  ${rec.keyHashMatchesEvent ? "OK " : "BAD"} key hash in the event = key hash in the stored receipt`);
     say(`  ${ks.possessionProven && ks.registered && ks.alg === ML_DSA_87 ? "OK " : "-- "} signer's key now (0x0a02): registered ${ks.registered}, ML-DSA-87 ${ks.alg === ML_DSA_87}, possessionProven ${ks.possessionProven}, same key ${ks.keyHash === keyHash}`);
     say(`  ${keyCurrent ? "OK " : "-- "} contract keyCurrent(${rec.id}) = ${keyCurrent}`);
+    say(`  ${isRevoked ? "REVOKED by its signer (a signed revocation checked on chain)" : "OK  not revoked"}`);
   }
 }
 if (has("--json")) console.log(JSON.stringify({ rpc: RPC, chainId, file, docHash, receipts: out }, null, 1));
 if (!out.length) block("no receipt for this exact file: nobody stamped it, or it changed since");
 const bad = out.filter((x) => !x.ok);
 if (bad.length) block(`receipt ${bad.map((x) => x.id).join(", ")} does not verify${bad.some((x) => x.oneBitFlipRejected === false) ? " (the one-bit control passed: the checker is broken)" : ""}`);
+const live = out.filter((x) => !x.revoked);
+if (!live.length) block("every receipt for this file was revoked by its signer");
 const want = (process.env.EXPECT_SIGNER || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
-const ok = want.length ? out.filter((x) => want.includes(x.signer.toLowerCase()) && x.keyStillCurrent) : out;
+const ok = want.length ? live.filter((x) => want.includes(x.signer.toLowerCase()) && x.keyStillCurrent) : live;
 if (!ok.length) block(`no valid receipt from ${want.join(", ")} with a key still in use`);
 console.error(`PASSED: ${ok.length} valid ML-DSA-87 receipt(s)${want.length ? ` from ${want.join(", ")}` : ""}, each re-verified here with a failing one-bit control`);

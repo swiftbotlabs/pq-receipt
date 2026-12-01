@@ -5,6 +5,8 @@
  *                                            and record it on chain (the contract verifies the signature with precompile 0x0a01)
  *   npm run receipt -- verify <file>         every receipt for this file: re-verify each ML-DSA-87 signature locally from the
  *                                            Stamped event (public key + signature), and ask the chain whether the key is still current
+ *   npm run receipt -- revoke <file>         withdraw this account's receipt for the file (ReceiptBook v4+): a fresh ML-DSA-87
+ *                                            signature over revokeMessage(id), checked on chain against the key registered now
  *   npm run receipt -- deploy                deploy ReceiptBook from the QORE_MNEMONIC account (run `forge build` first)
  *   npm run receipt -- link <nonce>          one hybrid-signed (secp256k1 + ML-DSA-87) native self-send carrying <nonce> as memo
  *   npm run receipt -- relay <request.json>  record a receipt signed in QoreX (the web app's "Stamp with QoreX" file) with stampFor;
@@ -34,6 +36,9 @@ const ABI = parseAbi([
   "function stampFor(address signer, bytes32 docHash, bytes pqSig) returns (uint256)",
   "function receipt(uint256 id) view returns ((address signer, bytes32 docHash, bytes32 keyHash, uint64 blockNumber, uint64 time, uint8 kind))",
   "function keyCurrent(uint256 id) view returns (bool)",
+  "function revokeMessage(uint256 id) view returns (bytes)",
+  "function revoke(uint256 id, bytes pqSig)",
+  "function revoked(uint256 id) view returns (bool)",
   "event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature)",
 ]);
 
@@ -99,7 +104,9 @@ async function verify(file: string) {
       const sigOk = pqcVerify(hexToBytes(pubkey), hexToBytes(msg), hexToBytes(signature));
       const keyMatches = keccak256(pubkey) === keyHash;
       const current = await pub.readContract({ address: B, abi: ABI, functionName: "keyCurrent", args: [id] });
-      out.push({ book: B, id: id.toString(), kind: r.kind === 1 ? "qorex" : "direct", signer, tx: ev.transactionHash, mlDsa87Valid: sigOk, keyHashMatches: keyMatches, keyStillCurrent: current });
+      let isRevoked = false;
+      try { isRevoked = await pub.readContract({ address: B, abi: ABI, functionName: "revoked", args: [id] }) as boolean; } catch { /* v1-v3 books have no revocation */ }
+      out.push({ book: B, id: id.toString(), kind: r.kind === 1 ? "qorex" : "direct", signer, tx: ev.transactionHash, mlDsa87Valid: sigOk, keyHashMatches: keyMatches, keyStillCurrent: current, revoked: isRevoked });
     }
   }
   console.log(JSON.stringify({ file, docHash, receipts: out }, null, 1));
@@ -107,12 +114,30 @@ async function verify(file: string) {
   const block = (why: string) => { console.error(`BLOCKED: ${why} (file ${file}, SHA-256 ${docHash})`); process.exit(1); };
   if (!out.length) block("no receipt for this exact file: nobody stamped it, or it changed since");
   const bad = out.filter((x: any) => !x.mlDsa87Valid || !x.keyHashMatches);
+  const live = out.filter((x: any) => !x.revoked);
+  if (!live.length) block("every receipt for this file was revoked by its signer");
   if (bad.length) block(`receipt ${bad.map((x: any) => x.id).join(", ")} does not verify`);
   // CI use: EXPECT_SIGNER=0x... (or a comma-separated list) passes only if one of them signed this exact file with a key it still uses.
   const want = (process.env.EXPECT_SIGNER ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
-  const ok = want.length ? out.filter((x: any) => want.includes(String(x.signer).toLowerCase()) && x.mlDsa87Valid && x.keyStillCurrent) : out;
+  const ok = want.length ? live.filter((x: any) => want.includes(String(x.signer).toLowerCase()) && x.mlDsa87Valid && x.keyStillCurrent) : live;
   if (!ok.length) block(`no valid receipt from ${want.join(", ")} with a key still in use; this file was signed by ${[...new Set(out.map((x: any) => x.signer))].join(", ")}`);
   console.error(`PASSED: ${ok.length} valid ML-DSA-87 receipt(s) for ${file}${want.length ? ` from ${want.join(", ")}` : ""}`);
+}
+
+async function revoke(file: string) {
+  const acc = await account(), B = book(), { pub, chain } = await clients(), docHash = fileHash(file);
+  const ids = await pub.readContract({ address: B, abi: ABI, functionName: "receiptsFor", args: [docHash] });
+  let mine: bigint | undefined;
+  for (const id of ids) { const r = await readReceipt(pub, B, id) as any; if (String(r.signer).toLowerCase() === acc.evm.toLowerCase()) mine = id; }
+  if (mine === undefined) throw new Error(`no receipt from ${acc.evm} for ${file} in ${B}`);
+  const msg = await pub.readContract({ address: B, abi: ABI, functionName: "revokeMessage", args: [mine] });
+  const sig = pqcSign(acc.pqc.secretKey, hexToBytes(msg));
+  if (!pqcVerify(acc.pqc.publicKey, hexToBytes(msg), sig)) throw new Error("local ML-DSA-87 self-check failed");
+  const w = createWalletClient({ account: privateKeyToAccount(acc.privateKey as Hex), chain, transport: http(EVM_RPC) });
+  const hash = await w.writeContract({ address: B, abi: ABI, functionName: "revoke", args: [mine, toHex(sig)] });
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  if (rc.status !== "success") throw new Error("revoke reverted: " + hash);
+  console.log(JSON.stringify({ file, docHash, receiptId: mine.toString(), revokedBy: acc.evm, tx: hash, block: rc.blockNumber.toString() }));
 }
 
 async function deploy() {
@@ -173,4 +198,5 @@ else if (cmd === "verify" && arg) await verify(arg);
 else if (cmd === "link" && arg) await link(arg);
 else if (cmd === "relay" && arg) await relay(arg);
 else if (cmd === "deploy") await deploy();
-else { console.error("usage: receipt.ts stamp <file> | verify <file> | relay <request.json> | deploy | link <nonce>"); process.exit(2); }
+else if (cmd === "revoke" && arg) await revoke(arg);
+else { console.error("usage: receipt.ts stamp <file> | verify <file> | revoke <file> | relay <request.json> | deploy | link <nonce>"); process.exit(2); }

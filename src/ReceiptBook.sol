@@ -35,6 +35,8 @@ contract ReceiptBook {
     Receipt[] internal receipts;
     mapping(bytes32 => uint256[]) internal byDoc;                      // docHash -> receipt ids
     mapping(bytes32 => mapping(address => uint256)) internal stampedBy;  // docHash -> signer -> id + 1 (0 = none)
+    /// @notice Receipts their own signer withdrew (v4). A revoked receipt stays in the book and in its event, marked revoked.
+    mapping(uint256 => bool) public revoked;
 
     /// @dev The event carries the public key and the signature, so anyone can re-verify a receipt off chain without trusting us.
     event Stamped(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes pubkey, bytes signature);
@@ -46,6 +48,10 @@ contract ReceiptBook {
     error PrecompileFailed(address precompile);
     error AlreadyStamped(uint256 id);
     error NoSuchReceipt(uint256 id);
+    error AlreadyRevoked(uint256 id);
+
+    /// @dev Emitted when a signer withdraws a receipt with a fresh ML-DSA-87 signature (checked on chain like a stamp).
+    event Revoked(uint256 indexed id, address indexed signer, bytes32 indexed docHash, bytes32 keyHash, bytes signature);
 
     constructor(string memory nativeChainId_) {
         nativeChainId = nativeChainId_;
@@ -80,6 +86,26 @@ contract ReceiptBook {
     ///         REGISTERED key, so a relayer can neither forge nor redirect it.
     function stampFor(address signer, bytes32 docHash, bytes calldata pqSig) external returns (uint256 id) {
         return _stamp(signer, docHash, pqSig, qorexMessage(signer, docHash), QOREX);
+    }
+
+    /// @notice The exact bytes the signer signs with ML-DSA-87 to withdraw receipt `id` (domain-separated like stampMessage).
+    function revokeMessage(uint256 id) public view returns (bytes memory) {
+        if (id >= receipts.length) revert NoSuchReceipt(id);
+        Receipt memory r = receipts[id];
+        return abi.encodePacked("PQ-RECEIPT-REVOKE v1", block.chainid, address(this), r.signer, r.docHash, id);
+    }
+
+    /// @notice Withdraw a receipt. Only its signer can: `pqSig` must be a valid ML-DSA-87 signature of revokeMessage(id) by the key
+    ///         the signer has registered NOW (proven, ML-DSA-87), verified on chain. Anyone may relay it. A lost or rotated key
+    ///         therefore can't be used to revoke; a stolen old key can't either. The receipt stays readable, marked revoked.
+    function revoke(uint256 id, bytes calldata pqSig) external {
+        bytes memory message = revokeMessage(id);
+        if (revoked[id]) revert AlreadyRevoked(id);
+        address signer = receipts[id].signer;
+        bytes memory pubkey = _registeredKey(signer);
+        if (!_verify(pubkey, pqSig, message)) revert BadSignature();
+        revoked[id] = true;
+        emit Revoked(id, signer, receipts[id].docHash, keccak256(pubkey), pqSig);
     }
 
     function _stamp(address signer, bytes32 docHash, bytes calldata pqSig, bytes memory message, uint8 kind) internal returns (uint256 id) {

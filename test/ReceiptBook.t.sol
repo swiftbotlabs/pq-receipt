@@ -452,6 +452,80 @@ contract ReceiptBookTest is Test {
         vm.expectRevert(abi.encodeWithSelector(ReceiptBook.PrecompileFailed.selector, address(0x0a02)));
         book.stamp(doc, s);
     }
+
+    // ---- v4: signed revocation
+    function revSig(bytes memory key, uint256 id) internal view returns (bytes memory) {
+        return abi.encodePacked(keccak256(abi.encodePacked(key, book.revokeMessage(id))));
+    }
+
+    function stampAlice() internal returns (uint256 id) {
+        bytes memory s = sigFor(keyA, alice, doc);
+        vm.prank(alice);
+        id = book.stamp(doc, s);
+    }
+
+    function test_signer_revokes_with_a_fresh_signature_relayed_by_anyone() public {
+        uint256 id = stampAlice();
+        vm.prank(bob); // a relayer
+        book.revoke(id, revSig(keyA, id));
+        assertTrue(book.revoked(id));
+        assertEq(book.receipt(id).signer, alice); // still readable
+    }
+
+    function test_revoke_needs_the_signers_key() public {
+        uint256 id = stampAlice();
+        status.set(bob, keyB, 1);
+        { bytes memory rs = revSig(keyB, id);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.revoke(id, rs); } // bob's own valid key is not alice's
+    }
+
+    function test_revoke_signature_is_bound_to_the_receipt() public {
+        uint256 id = stampAlice();
+        bytes32 doc2 = sha256("another file");
+        bytes memory s2 = sigFor(keyA, alice, doc2);
+        vm.prank(alice);
+        uint256 id2 = book.stamp(doc2, s2);
+        { bytes memory rs = revSig(keyA, id);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.revoke(id2, rs); } // a revocation of receipt 0 can't revoke receipt 1
+        assertFalse(book.revoked(id2));
+    }
+
+    function test_revoke_once_and_a_stamp_signature_is_not_a_revocation() public {
+        uint256 id = stampAlice();
+        { bytes memory rs = sigFor(keyA, alice, doc);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.revoke(id, rs); } // the stamp signature itself
+        book.revoke(id, revSig(keyA, id));
+        { bytes memory rs = revSig(keyA, id);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.AlreadyRevoked.selector, id));
+        book.revoke(id, rs); }
+    }
+
+    function test_old_key_cannot_revoke_after_rotation_and_unproven_key_cannot_either() public {
+        uint256 id = stampAlice();
+        status.set(alice, hex"cc01", 1); // rotated
+        { bytes memory rs = revSig(keyA, id);
+        vm.expectRevert(ReceiptBook.BadSignature.selector);
+        book.revoke(id, rs); }
+        book.revoke(id, revSig(hex"cc01", id)); // her current key can
+        assertTrue(book.revoked(id));
+        uint256 id2;
+        bytes32 doc2 = sha256("x");
+        status.set(bob, keyB, 1);
+        bytes memory sb = sigFor(keyB, bob, doc2);
+        vm.prank(bob); id2 = book.stamp(doc2, sb);
+        status.setProven(bob, false);
+        { bytes memory rs = revSig(keyB, id2);
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.KeyNotProven.selector, bob));
+        book.revoke(id2, rs); }
+    }
+
+    function test_revoke_missing_receipt_reverts() public {
+        vm.expectRevert(abi.encodeWithSelector(ReceiptBook.NoSuchReceipt.selector, 7));
+        book.revoke(7, hex"00");
+    }
 }
 
 contract ReceiptBookEventTest is Test {
