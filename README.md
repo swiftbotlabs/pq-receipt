@@ -13,6 +13,32 @@ Use it for an invoice you approved, a contract you agreed to, a release you ship
 
 > Status: QoreChain **testnet** (`qorechain-diana`, EVM chain 9800). Contract address and tx links: see "On testnet" below.
 
+## Check a receipt yourself, in one command
+
+No clone, no key, no server of ours: it reads the public QoreChain RPC and verifies the ML-DSA-87 signature on your machine.
+
+```
+npx -y github:swiftbotlabs/pq-receipt --sample          # the repository's sample file, stamped in QoreX
+npx -y github:swiftbotlabs/pq-receipt ./my-file.pdf     # every receipt for your own file
+npx -y github:swiftbotlabs/pq-receipt --sha256 <hex>    # from a hash you already have
+```
+
+For each receipt it prints the stored record and its transaction, re-verifies the signature locally with `@noble/post-quantum`, flips one
+bit of the signed message as a control (that copy must be rejected, or the run fails), and reads the signer's key **now** from the PQC Key
+Status precompile (`0x…0a02`): registered, ML-DSA-87, **`possessionProven`**, same key. The last line is `PASSED` (exit 0) or `BLOCKED: <why>`
+(exit 1). Output on the sample (1 Dec 2026, Node 22, ~35 s from a clean npm cache):
+
+```
+receipt #0 in ReceiptBook 0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b (qorex), block 10967015, 2026-11-29T11:37:59.000Z
+  OK  ML-DSA-87 signature verified here (@noble/post-quantum), 4627 bytes
+  OK  control: the same signature on a message with one bit flipped is rejected
+  OK  key hash in the event = key hash in the stored receipt
+  OK  signer's key now (0x0a02): registered true, ML-DSA-87 true, possessionProven true, same key true
+  OK  contract keyCurrent(0) = true
+PASSED: 2 valid ML-DSA-87 receipt(s), each re-verified here with a failing one-bit control
+```
+Source: [bin/pq-receipt-verify.mjs](bin/pq-receipt-verify.mjs) (one file, two libraries: viem and @noble/post-quantum).
+
 ## How it works
 There are two ways to sign a receipt; both end in the same on-chain check.
 

@@ -13,21 +13,28 @@
     "deploy:testnet": "forge script script/ReceiptBook.s.sol --rpc-url qorechain_testnet --broadcast",
     "receipt": "tsx scripts/receipt.ts",
     "live-check": "node scripts/live-check.mjs",
-    "test:ts": "node --import tsx --test test/*.test.ts"
+    "test:ts": "node --import tsx --test test/*.test.ts",
+    "verify": "node bin/pq-receipt-verify.mjs"
   },
   "dependencies": {
     "@cosmjs/stargate": "^0.39.0",
     "@qorechain/evm": "^0.14.0",
-    "@qorechain/sdk": "^0.14.0"
+    "@qorechain/sdk": "^0.14.0",
+    "viem": "^2.0.0",
+    "@noble/post-quantum": "0.7.1"
   },
   "devDependencies": {
-    "@noble/post-quantum": "0.7.1",
     "@types/node": "^22.7.5",
     "cosmjs-types": "^0.11.0",
     "create-qorechain-dapp": "0.14.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.6.3",
-    "viem": "^2.0.0"
+    "typescript": "^5.6.3"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "bin": {
+    "pq-receipt-verify": "bin/pq-receipt-verify.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }
