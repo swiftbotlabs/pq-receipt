@@ -14,7 +14,8 @@
     "receipt": "tsx scripts/receipt.ts",
     "live-check": "node scripts/live-check.mjs",
     "test:ts": "node --import tsx --test test/*.test.ts",
-    "verify": "node bin/pq-receipt-verify.mjs"
+    "verify": "node bin/pq-receipt-verify.mjs",
+    "refusals": "tsx scripts/refusals.ts"
   },
   "dependencies": {
     "@cosmjs/stargate": "^0.39.0",
