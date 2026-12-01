@@ -1,0 +1,32 @@
+{
+ "book": "0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b",
+ "network": "testnet",
+ "receiptsBefore": "2",
+ "receiptsAfter": "2",
+ "refusals": [
+  {
+   "refusal": "forged signature (one bit flipped)",
+   "call": "stamp",
+   "expectedError": "BadSignature",
+   "tx": "0xfd6f56dc5d13256fec46a2c59f26a9367a9cf32073e837616f7ee5604d954702",
+   "block": "11074621",
+   "status": "reverted"
+  },
+  {
+   "refusal": "valid signature, but for another document",
+   "call": "stamp",
+   "expectedError": "BadSignature",
+   "tx": "0x1cc7149753ee3b9e297a27d2d2de2117905464faf8592aaf1a969470ae27e17f",
+   "block": "11074625",
+   "status": "reverted"
+  },
+  {
+   "refusal": "signature by a key that is not the named signer's",
+   "call": "stampFor",
+   "expectedError": "BadSignature",
+   "tx": "0x519975d111fe657505a05621bfcdb0f26f39a957a95a2cf1c590c9f459aa8161",
+   "block": "11074628",
+   "status": "reverted"
+  }
+ ]
+}
