@@ -20,12 +20,12 @@ Use it for an invoice you approved, a contract you agreed to, a release you ship
 No clone, no key, no server of ours: it reads the public QoreChain RPC and verifies the ML-DSA-87 signature on your machine.
 
 ```
-npx -y github:swiftbotlabs/pq-receipt --sample          # the repository's sample file, stamped in QoreX
-npx -y github:swiftbotlabs/pq-receipt ./my-file.pdf     # every receipt for your own file
-npx -y github:swiftbotlabs/pq-receipt --sha256 <hex>    # from a hash you already have
+npx -y github:swiftbotlabs/pq-receipt#v1.0.0 --sample          # the repository's sample file, stamped in QoreX
+npx -y github:swiftbotlabs/pq-receipt#v1.0.0 ./my-file.pdf     # every receipt for your own file
+npx -y github:swiftbotlabs/pq-receipt#v1.0.0 --sha256 <hex>    # from a hash you already have
 ```
 Needs npm 10 or later (the default since Node 20). On an older npm, `npx` from a GitHub repo can stop with "could not determine
-executable to run"; install it instead: `npm i -g github:swiftbotlabs/pq-receipt && pq-receipt-verify --sample`.
+executable to run"; install it instead: `npm i -g github:swiftbotlabs/pq-receipt#v1.0.0 && pq-receipt-verify --sample`.
 
 For each receipt it prints the stored record and its transaction, re-verifies the signature locally with `@noble/post-quantum`, flips one
 bit of the signed message as a control (that copy must be rejected, or the run fails), and reads the signer's key **now** from the PQC Key
@@ -41,7 +41,7 @@ receipt #0 in ReceiptBook 0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b (qorex), bl
   OK  contract keyCurrent(0) = true
 PASSED: 2 valid ML-DSA-87 receipt(s), each re-verified here with a failing one-bit control
 ```
-Source: [bin/pq-receipt-verify.mjs](bin/pq-receipt-verify.mjs) (one file, two libraries: viem and @noble/post-quantum).
+Source: [bin/pq-receipt-verify.mjs](bin/pq-receipt-verify.mjs) (one file, two libraries: viem and @noble/post-quantum). The commands pin the tagged release `v1.0.0`, so you run exactly the reviewed code; drop `#v1.0.0` for the newest.
 
 ## How it works
 There are two ways to sign a receipt; both end in the same on-chain check.
