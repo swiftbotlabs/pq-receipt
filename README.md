@@ -1,5 +1,7 @@
 # PQ Receipt
 
+[![release-gate](https://github.com/swiftbotlabs/pq-receipt/actions/workflows/release-gate.yml/badge.svg?branch=master)](https://github.com/swiftbotlabs/pq-receipt/actions/workflows/release-gate.yml) (5 jobs on every push: passes for the real signer, BLOCKED for a wrong signer, BLOCKED for a tampered file, contract tests, verifier tests)
+
 **Prove you signed a document, in a way a quantum computer can't forge later.**
 
 PQ Receipt records that an account vouched for a file: the file's SHA-256 plus an **ML-DSA-87** (post-quantum, NIST FIPS 204) signature.
@@ -22,6 +24,8 @@ npx -y github:swiftbotlabs/pq-receipt --sample          # the repository's sampl
 npx -y github:swiftbotlabs/pq-receipt ./my-file.pdf     # every receipt for your own file
 npx -y github:swiftbotlabs/pq-receipt --sha256 <hex>    # from a hash you already have
 ```
+Needs npm 10 or later (the default since Node 20). On an older npm, `npx` from a GitHub repo can stop with "could not determine
+executable to run"; install it instead: `npm i -g github:swiftbotlabs/pq-receipt && pq-receipt-verify --sample`.
 
 For each receipt it prints the stored record and its transaction, re-verifies the signature locally with `@noble/post-quantum`, flips one
 bit of the signed message as a control (that copy must be rejected, or the run fails), and reads the signer's key **now** from the PQC Key
