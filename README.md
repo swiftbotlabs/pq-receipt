@@ -39,8 +39,17 @@ Use it for an invoice you approved, a contract you agreed to, a release you ship
 ## Refused on chain
 
 <!-- REFUSALS:BEGIN (written by scripts/refusals-table.mjs from docs/REFUSALS*.json) -->
-`npm run refusals` sent 3 bad stamps to ReceiptBook v3 (`0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b`) as real transactions. Each reverted and nothing was
+`npm run refusals` sent 3 bad stamps to ReceiptBook v4 (`0x56656ec9779ded1ac113f215a982b6076c2242e4`) as real transactions. Each reverted and nothing was
 stored (receipt count 2 before and after; [docs/REFUSALS.json](docs/REFUSALS.json)):
+
+| Bad stamp | Expected error | Transaction (explore.qore.network, Testnet) |
+|---|---|---|
+| forged signature (one bit flipped) | `BadSignature` | `0x06ffafe2608bb76dfd932b970be59335e70472a98ff3303515b4ca7947d361a1` |
+| valid signature, but for another document | `BadSignature` | `0x8d9340045aaa7c6591423355a3a9c357d6901dbff64d5dec318f256ca718a1d8` |
+| signature by a key that is not the named signer's | `BadSignature` | `0x8c47f5ff4972cda02c99a8389e15411136460eda1179a6c2792d951d331d6d18` |
+
+`npm run refusals` sent 3 bad stamps to ReceiptBook v3 (`0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b`) as real transactions. Each reverted and nothing was
+stored (receipt count 2 before and after; [docs/REFUSALS-v3.json](docs/REFUSALS-v3.json)):
 
 | Bad stamp | Expected error | Transaction (explore.qore.network, Testnet) |
 |---|---|---|
