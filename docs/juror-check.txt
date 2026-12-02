@@ -1,0 +1,11 @@
+# bash scripts/juror-check.sh  (2026-12-02T08:35Z, QoreChain testnet, read-only)
+receipt 0 on v4: signer 0x428c437b8654049a4de94f522c52588be2808d8d, doc 0x6971b6cf9dc2f6caef82c276e4c0450b8984c87110c76a899f1650c48cd5051d, public key 2592 bytes, signature 4627 bytes
+0x0a01 pqcVerify(real key, real signature, stampMessage)          = true
+0x0a01 pqcVerify(same, signature with its last bit flipped)        = false
+0x0a02 pqcKeyStatus(signer) = (registered, algorithm, public key, possessionProven):
+  true
+  1
+  true
+ReceiptBook v4 revoked(0) = true
+eth_call stamp(another document, the same valid signature) from the signer -> reverted BadSignature() (0x5cd5d233)
+eth_call stamp(...) from an address with no PQC key -> reverted NoPqcKey(address) (0x1443bd08)

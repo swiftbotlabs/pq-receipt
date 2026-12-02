@@ -137,6 +137,20 @@ signature once one byte of the message changes (`changedMessage: false`). Exit c
 
 Test coverage: `forge coverage` reports **100% of lines, statements, branches and functions of src/ReceiptBook.sol** (56 tests): [docs/COVERAGE.md](docs/COVERAGE.md).
 
+## Juror check in one command (read-only, about 30 s)
+
+`bash scripts/juror-check.sh` (needs Foundry's `cast`; no key, no transaction, only `eth_call`) re-runs QoreChain's PQC precompiles on the real
+v4 receipt and asks ReceiptBook v4 to accept bad input. Output of a run ([docs/juror-check.txt](docs/juror-check.txt)):
+
+```
+0x0a01 pqcVerify(real key, real signature, stampMessage)          = true
+0x0a01 pqcVerify(same, signature with its last bit flipped)        = false
+0x0a02 pqcKeyStatus(signer) = registered true, algorithm 1 (ML-DSA-87), possessionProven true
+ReceiptBook v4 revoked(0) = true
+eth_call stamp(another document, the same valid signature) from the signer -> reverted BadSignature() (0x5cd5d233)
+eth_call stamp(...) from an address with no PQC key -> reverted NoPqcKey(address) (0x1443bd08)
+```
+
 ## On testnet
 <!-- ONCHAIN:BEGIN -->
 QoreChain testnet (`qorechain-diana`, EVM chain 9800). Command-line account (`QORE_MNEMONIC`, @qorechain/sdk): `qor1g2xyx7ux2szf5n0ffafzc5jc303gprvd994pqk` = `0x428c437b8654049a4dE94f522c52588bE2808d8d`; every transaction in this table was sent by it. Look any of them up on [explore.qore.network](https://explore.qore.network) (switch the explorer to Testnet first; it opens on mainnet).
