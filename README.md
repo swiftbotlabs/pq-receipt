@@ -32,6 +32,18 @@ eth_call stamp(...) from an address with no PQC key -> reverted NoPqcKey(address
 
 **How it differs from a notary.** A timestamp notary such as OpenTimestamps proves that a hash existed at a time; an attestation registry such as EAS records a statement signed with an ordinary (ECDSA) key. PQ Receipt records *who* signed the file, with a post-quantum ML-DSA-87 key that the chain's own precompile checks before anything is stored.
 
+**PQ Receipt and Forrel, side by side.** Forrel (https://build.qorechain.io/p/forrel) is another Quantum Pass entry with a strong design; both check
+ML-DSA-87 on chain with `pqcVerify`. They solve different jobs, as far as Forrel's public page describes it (read 2 Dec 2026):
+
+| | PQ Receipt | Forrel |
+|---|---|---|
+| What is signed | any file, by any account: "this account signed this document" (several signers per file) | a project's releases / firmware, in sequence |
+| Whose key | the account's own chain-registered ML-DSA-87 key, read from `pqcKeyStatus` (0x0a02) at every stamp and revoke | a per-project key registered once (0x0a02 checked at registration), with epochs and an offline recovery key |
+| Signing in the wallet | QoreX signs the receipt text itself (`signArbitrary` with the account's ML-DSA-87 key) | writes approved in QoreX under an EVM window; the release signature comes from the maintainer's ML-DSA-87 key |
+| Revocation | yes: a fresh signature from the key registered now | yes, ML-DSA-87 signed |
+| Where signatures live | key hash in contract state; public key and signature in the `Stamped` event (verifiers read logs) | public keys and signatures in contract state (SSTORE2), so pruned logs don't matter |
+| Hash | SHA-256 | SHA3-256 |
+
 Use it for an invoice you approved, a contract you agreed to, a release you shipped: things that must still be provably yours in 20 years.
 
 > Status: QoreChain **testnet** (`qorechain-diana`, EVM chain 9800). Contract address and tx links: see "On testnet" below.
