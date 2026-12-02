@@ -1,0 +1,2 @@
+PQ Receipt - QoreX wallet stamp on ReceiptBook v4 (0x56656ec9779ded1ac113f215a982b6076c2242e4)
+Signed in the QoreX wallet with the account ML-DSA-87 key on 2026-12-02T08:39Z.

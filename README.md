@@ -140,7 +140,7 @@ Test coverage: `forge coverage` reports **100% of lines, statements, branches an
 ## Juror check in one command (read-only, about 30 s)
 
 `bash scripts/juror-check.sh` (needs Foundry's `cast`; no key, no transaction, only `eth_call`) re-runs QoreChain's PQC precompiles on the real
-v4 receipt and asks ReceiptBook v4 to accept bad input. Output of a run ([docs/juror-check.txt](docs/juror-check.txt)):
+v4 receipt and asks ReceiptBook v4 to accept bad input. Its output (the three 0x0a02 lines joined on one; the full run log is [docs/juror-check.txt](docs/juror-check.txt)):
 
 ```
 0x0a01 pqcVerify(real key, real signature, stampMessage)          = true
@@ -161,6 +161,8 @@ deploy tx `0xb8e5352020d27f00e2c1036fbd678c09e4a5aa0d7b7cf3c6d92511022d1ee5f0` (
 | --- | --- | --- |
 | Receipt 0 on v4: `docs/samples/revoke-demo.txt` stamped (4,627-byte ML-DSA-87 signature verified on chain, block 11089647) | command-line account | `0x3ab99b2449e818b45ddd877058c10759f050a7f3d1595cc3a39cad299174413a` |
 | Receipt 0 revoked: a fresh ML-DSA-87 signature over `revokeMessage(0)` by the signer's registered key, checked on chain (block 11089654) | command-line account | `0x9de5f71e2e940d2107a3e3056d43843c7885b64309bd418b926ab1b0f31a47d9` |
+| `docs/samples/qorex-v4-note.txt` signed in the QoreX wallet (`signArbitrary`, the receipt text shown by the wallet), anchored by a hybrid-signed native tx (ML-DSA-87 layer confirmed) | QoreX | `B2580B01B7253A93D1E167047E8A244155FAF0B97DE5DC2C30E3FC51D638664B` |
+| Receipt 1 on v4 via `stampFor` for the QoreX account (its registered, proven key; checked on chain), 2 Dec | command-line account (relayer) | `0x8885e6f242db6dd613a4664cf1c51a7e6340d745d41e6af27cd78c1811dbbb04` |
 
 `npx -y github:swiftbotlabs/pq-receipt#v1.1.0 --sha256 0x6971b6cf9dc2f6caef82c276e4c0450b8984c87110c76a899f1650c48cd5051d` (the hash of `docs/samples/revoke-demo.txt`) shows the
 receipt with `revoked: true` and ends `BLOCKED: every receipt for this file was revoked by its signer`.
