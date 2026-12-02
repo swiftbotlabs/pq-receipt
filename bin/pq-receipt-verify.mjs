@@ -2,9 +2,9 @@
 /**
  * pq-receipt-verify: check a PQ Receipt straight from QoreChain, with nothing of ours in the path (no server, no web app, no key).
  *
- *   npx -y github:swiftbotlabs/pq-receipt#v1.0.0 <file>            every receipt for this exact file
- *   npx -y github:swiftbotlabs/pq-receipt#v1.0.0 --sha256 <hex>    the same, from a SHA-256 you already have
- *   npx -y github:swiftbotlabs/pq-receipt#v1.0.0 --sample          the repository's sample (docs/samples/release-notes-v2.txt)
+ *   npx -y github:swiftbotlabs/pq-receipt#v1.1.0 <file>            every receipt for this exact file
+ *   npx -y github:swiftbotlabs/pq-receipt#v1.1.0 --sha256 <hex>    the same, from a SHA-256 you already have
+ *   npx -y github:swiftbotlabs/pq-receipt#v1.1.0 --sample          the repository's sample (docs/samples/release-notes-v2.txt)
  *
  * For each receipt it reads, from the public EVM RPC only: the stored record, the Stamped event (public key + signature), the message
  * the signer signed (stampMessage or qorexMessage), and the signer's key status from the PQC Key Status precompile (0x...0a02:

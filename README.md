@@ -34,12 +34,12 @@ The platform's own contract checker awarded ReceiptBook v3 the Ship Weeks badge 
 No clone, no key, no server of ours: it reads the public QoreChain RPC and verifies the ML-DSA-87 signature on your machine.
 
 ```
-npx -y github:swiftbotlabs/pq-receipt#v1.0.0 --sample          # the repository's sample file, stamped in QoreX
-npx -y github:swiftbotlabs/pq-receipt#v1.0.0 ./my-file.pdf     # every receipt for your own file
-npx -y github:swiftbotlabs/pq-receipt#v1.0.0 --sha256 <hex>    # from a hash you already have
+npx -y github:swiftbotlabs/pq-receipt#v1.1.0 --sample          # the repository's sample file, stamped in QoreX
+npx -y github:swiftbotlabs/pq-receipt#v1.1.0 ./my-file.pdf     # every receipt for your own file
+npx -y github:swiftbotlabs/pq-receipt#v1.1.0 --sha256 <hex>    # from a hash you already have
 ```
 Needs npm 10 or later (the default since Node 20). On an older npm, `npx` from a GitHub repo can stop with "could not determine
-executable to run"; install it instead: `npm i -g github:swiftbotlabs/pq-receipt#v1.0.0 && pq-receipt-verify --sample`.
+executable to run"; install it instead: `npm i -g github:swiftbotlabs/pq-receipt#v1.1.0 && pq-receipt-verify --sample`.
 
 For each receipt it prints the stored record and its transaction, re-verifies the signature locally with `@noble/post-quantum`, flips one
 bit of the signed message as a control (that copy must be rejected, or the run fails), and reads the signer's key **now** from the PQC Key
@@ -55,7 +55,7 @@ receipt #0 in ReceiptBook 0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b (qorex), bl
   OK  contract keyCurrent(0) = true
 PASSED: 2 valid ML-DSA-87 receipt(s), each re-verified here with a failing one-bit control
 ```
-Source: [bin/pq-receipt-verify.mjs](bin/pq-receipt-verify.mjs) (one file, two libraries: viem and @noble/post-quantum). The commands pin the tagged release `v1.0.0`, so you run exactly the reviewed code; drop `#v1.0.0` for the newest.
+Source: [bin/pq-receipt-verify.mjs](bin/pq-receipt-verify.mjs) (one file, two libraries: viem and @noble/post-quantum). The commands pin the tagged release `v1.1.0` (ReceiptBook v4: it reports revoked receipts and BLOCKs a file whose receipts were all revoked), so you run exactly the reviewed code; drop `#v1.1.0` for the newest.
 
 ## How it works
 There are two ways to sign a receipt; both end in the same on-chain check.
@@ -135,11 +135,23 @@ Live check, as run on 29 Nov 2026 07:23 UTC (`npm run live-check`, read-only `et
 A fresh ML-DSA-87 key signs the exact receipt message; the chain's precompile accepts it (`validSignature: true`) and rejects the same
 signature once one byte of the message changes (`changedMessage: false`). Exit code 0 only in that case.
 
+Test coverage: `forge coverage` reports **100% of lines, statements, branches and functions of src/ReceiptBook.sol** (56 tests): [docs/COVERAGE.md](docs/COVERAGE.md).
+
 ## On testnet
 <!-- ONCHAIN:BEGIN -->
 QoreChain testnet (`qorechain-diana`, EVM chain 9800). Command-line account (`QORE_MNEMONIC`, @qorechain/sdk): `qor1g2xyx7ux2szf5n0ffafzc5jc303gprvd994pqk` = `0x428c437b8654049a4dE94f522c52588bE2808d8d`; every transaction in this table was sent by it. Look any of them up on [explore.qore.network](https://explore.qore.network) (switch the explorer to Testnet first; it opens on mainnet).
 
-**ReceiptBook v3** (29 Nov 2026, current; refuses keys registered without proof of possession): `0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b`
+**ReceiptBook v4** (1 Dec 2026, CURRENT; adds signed revocation): `0x56656ec9779ded1ac113f215a982b6076c2242e4`, block 11089644,
+deploy tx `0xb8e5352020d27f00e2c1036fbd678c09e4a5aa0d7b7cf3c6d92511022d1ee5f0` (command-line account). Run log: [docs/v4-run.log](docs/v4-run.log).
+| Step | Sent by | Transaction |
+| --- | --- | --- |
+| Receipt 0 on v4: `docs/samples/revoke-demo.txt` stamped (4,627-byte ML-DSA-87 signature verified on chain, block 11089647) | command-line account | `0x3ab99b2449e818b45ddd877058c10759f050a7f3d1595cc3a39cad299174413a` |
+| Receipt 0 revoked: a fresh ML-DSA-87 signature over `revokeMessage(0)` by the signer's registered key, checked on chain (block 11089654) | command-line account | `0x9de5f71e2e940d2107a3e3056d43843c7885b64309bd418b926ab1b0f31a47d9` |
+
+`npx -y github:swiftbotlabs/pq-receipt#v1.1.0 --sha256 0x6971b6cf9dc2f6caef82c276e4c0450b8984c87110c76a899f1650c48cd5051d` (the hash of `docs/samples/revoke-demo.txt`) shows the
+receipt with `revoked: true` and ends `BLOCKED: every receipt for this file was revoked by its signer`.
+
+**ReceiptBook v3** (29 Nov 2026, previous; refuses keys registered without proof of possession): `0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b`
 (`qor1m9uadyjvrgstdmj65gwjgkdven6ayhcmh0tdps`), block 10966889, deploy tx `0x125ce539abb9f052535ab1d2f0d5900d0803bab10e148eee49e54c7fb481fbfc`.
 | Step | Sent by | Transaction |
 | --- | --- | --- |

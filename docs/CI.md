@@ -5,7 +5,7 @@ refuse to publish anything that does not carry that receipt:
 
 ```yaml
 # .github/workflows/release.yml (excerpt)
-- uses: swiftbotlabs/pq-receipt@master
+- uses: swiftbotlabs/pq-receipt@v1.1.0
   with:
     file: dist/app.tar.gz
     signer: "0xf0b48e8350ea03f975315703a2b7e568eae651d9"   # your QoreX account (qor1... = 0x..., same 20 bytes)
