@@ -9,6 +9,27 @@ The signature is checked **on chain**, by QoreChain's PQC Verify precompile (`0x
 (PQC Key Status precompile, `0x…0a02`). Only a valid signature is stored. Anyone can re-check a receipt later, from the chain alone, and see
 whether the signer has since rotated its key.
 
+**Check it yourself in 30 seconds (read-only, no key, no transaction).** One `cast` line asks ReceiptBook v4 to store a stamp from an
+account with no post-quantum key, and the contract refuses it:
+
+```
+cast call 0x56656ec9779ded1ac113f215a982b6076c2242e4 "stamp(bytes32,bytes)" 0x$(printf 'b%.0s' {1..64}) 0x00 \
+  --from 0x000000000000000000000000000000000000dEaD --rpc-url https://evm-testnet.qore.host
+# -> execution reverted, data 0x1443bd08... = NoPqcKey(address)
+```
+
+The full juror check, `git clone https://github.com/swiftbotlabs/pq-receipt && cd pq-receipt && bash scripts/juror-check.sh`, re-runs the
+PQC precompiles on the real v4 receipt ([run log](docs/juror-check.txt)):
+
+```
+0x0a01 pqcVerify(real key, real signature, stampMessage)          = true
+0x0a01 pqcVerify(same, signature with its last bit flipped)        = false
+0x0a02 pqcKeyStatus(signer) = registered true, algorithm 1 (ML-DSA-87), possessionProven true
+ReceiptBook v4 revoked(0) = true
+eth_call stamp(another document, the same valid signature) from the signer -> reverted BadSignature() (0x5cd5d233)
+eth_call stamp(...) from an address with no PQC key -> reverted NoPqcKey(address) (0x1443bd08)
+```
+
 **How it differs from a notary.** A timestamp notary such as OpenTimestamps proves that a hash existed at a time; an attestation registry such as EAS records a statement signed with an ordinary (ECDSA) key. PQ Receipt records *who* signed the file, with a post-quantum ML-DSA-87 key that the chain's own precompile checks before anything is stored.
 
 Use it for an invoice you approved, a contract you agreed to, a release you shipped: things that must still be provably yours in 20 years.
@@ -17,14 +38,16 @@ Use it for an invoice you approved, a contract you agreed to, a release you ship
 
 ## Refused on chain
 
-`npm run refusals` sends three bad stamps to ReceiptBook v3 as real transactions (1 Dec 2026, testnet). Each reverted with
-`BadSignature` and nothing was stored (receipt count 2 before and after; [docs/REFUSALS.json](docs/REFUSALS.json)):
+<!-- REFUSALS:BEGIN (written by scripts/refusals-table.mjs from docs/REFUSALS*.json) -->
+`npm run refusals` sent 3 bad stamps to ReceiptBook v3 (`0xd979d6924c1a20b6ee5aa21d2459acccf5d25f1b`) as real transactions. Each reverted and nothing was
+stored (receipt count 2 before and after; [docs/REFUSALS.json](docs/REFUSALS.json)):
 
-| Bad stamp | Transaction (explore.qore.network, Testnet) |
-|---|---|
-| A real ML-DSA-87 signature with one bit flipped | `0xfd6f56dc5d13256fec46a2c59f26a9367a9cf32073e837616f7ee5604d954702` |
-| A valid signature, but for another document | `0x1cc7149753ee3b9e297a27d2d2de2117905464faf8592aaf1a969470ae27e17f` |
-| `stampFor` naming the QoreX account, signed with another key | `0x519975d111fe657505a05621bfcdb0f26f39a957a95a2cf1c590c9f459aa8161` |
+| Bad stamp | Expected error | Transaction (explore.qore.network, Testnet) |
+|---|---|---|
+| forged signature (one bit flipped) | `BadSignature` | `0xfd6f56dc5d13256fec46a2c59f26a9367a9cf32073e837616f7ee5604d954702` |
+| valid signature, but for another document | `BadSignature` | `0x1cc7149753ee3b9e297a27d2d2de2117905464faf8592aaf1a969470ae27e17f` |
+| signature by a key that is not the named signer's | `BadSignature` | `0x519975d111fe657505a05621bfcdb0f26f39a957a95a2cf1c590c9f459aa8161` |
+<!-- REFUSALS:END -->
 
 The platform's own contract checker awarded ReceiptBook v3 the Ship Weeks badge "First contract with a PQC check" (deploy
 `0x125ce539abb9f052535ab1d2f0d5900d0803bab10e148eee49e54c7fb481fbfc`); it shows on the project page timeline, https://build.qorechain.io/p/pq-receipt .
